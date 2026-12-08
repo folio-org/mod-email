@@ -1,0 +1,51 @@
+{
+  "$schema": "http://json-schema.org/draft-04/schema#",
+  "description": "Configuration of the AWS SES delivery channel",
+  "title": "SES configuration schema",
+  "type": "object",
+  "javaInterfaces": ["org.folio.domain.EmailConfiguration"],
+  "properties": {
+    "id": {
+      "description": "Unique UUID of the configuration",
+      "$ref": "raml-util/schemas/uuid.schema"
+    },
+    "region": {
+      "description": "AWS region, e.g. eu-central-1. If absent, the AWS SDK default region provider chain is used",
+      "type": "string"
+    },
+    "configurationSetName": {
+      "description": "Optional SES configuration set name passed to every send request",
+      "type": "string"
+    },
+    "from": {
+      "description": "Default sender address used when the email request has no 'from' field. Not matched against identities.",
+      "type": "string"
+    },
+    "identities": {
+      "description": "When the value of EmailEntity.from matches the email address of a configured identity, that identity is applied to the From header, including its display name if provided. All email addresses must be unique.",
+      "type": "array",
+      "id": "identities",
+      "items": {
+        "$ref": "identity.json"
+      }
+    },
+    "emailHeaders": {
+      "description": "Custom email headers",
+      "type": "array",
+      "id": "emailHeaders",
+      "items": {
+        "$ref": "email-header.json"
+      }
+    },
+    "expirationHours": {
+      "description": "Email gets deleted after this time from DB",
+      "type": "integer"
+    },
+    "metadata": {
+      "description": "Metadata about creation and changes to the SES configuration provided by the server",
+      "type": "object",
+      "$ref": "raml-util/schemas/metadata.schema"
+    }
+  },
+  "additionalProperties": false
+}
