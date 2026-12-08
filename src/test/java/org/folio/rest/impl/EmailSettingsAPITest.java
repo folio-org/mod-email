@@ -9,15 +9,23 @@ import static org.apache.http.HttpStatus.SC_UNPROCESSABLE_ENTITY;
 import static org.folio.matchers.JsonMatchers.matchesJson;
 import static org.folio.util.StubUtils.buildIncorrectWiserSmtpConfiguration;
 import static org.folio.util.StubUtils.buildSmtpConfiguration;
+import static org.folio.rest.jaxrs.model.EmailEntity.Status.DELIVERED;
+import static org.folio.util.EmailUtils.EMAIL_STATISTICS_TABLE_NAME;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.startsWith;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
 
 import io.restassured.http.ContentType;
 import io.vertx.core.json.JsonArray;
 import io.vertx.core.json.JsonObject;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Date;
 import java.util.List;
 import java.util.UUID;
 import org.folio.rest.impl.base.AbstractAPITest;
+import org.folio.rest.jaxrs.model.EmailEntity;
 import org.jetbrains.annotations.NotNull;
 import org.junit.Test;
 
@@ -70,6 +78,66 @@ public class EmailSettingsAPITest extends AbstractAPITest {
   }
 
   @Test
+  public void postEmailSettings_positive_deliveryChannelSes() {
+    var emailSetting = buildEmailSettings("delivery-channel", new JsonObject().put("channel", "SES"));
+    post(REST_PATH_MAIL_SETTINGS, emailSetting.encodePrettily())
+      .then()
+      .statusCode(SC_CREATED)
+      .contentType(ContentType.JSON)
+      .body(matchesJson(emailSetting, ignoredProperties()));
+  }
+
+  @Test
+  public void postEmailSettings_negative_deliveryChannelUnknown() {
+    var emailSetting = buildEmailSettings("delivery-channel", new JsonObject().put("channel", "X"));
+    post(REST_PATH_MAIL_SETTINGS, emailSetting.encodePrettily())
+      .then()
+      .statusCode(SC_UNPROCESSABLE_ENTITY)
+      .contentType(ContentType.JSON)
+      .body("errors[0].code", is("validation_error"));
+  }
+
+  @Test
+  public void postEmailSettings_positive_sesConfiguration() {
+    var emailSetting = buildEmailSettings("ses-configuration",
+      new JsonObject().put("id", UUID.randomUUID().toString()).put("region", "us-east-1"));
+    var expected = buildEmailSettings("ses-configuration", new JsonObject().put("region", "us-east-1"));
+    post(REST_PATH_MAIL_SETTINGS, emailSetting.encodePrettily())
+      .then()
+      .statusCode(SC_CREATED)
+      .contentType(ContentType.JSON)
+      .body(matchesJson(expected, ignoredProperties()));
+
+    get(emailSettingByIdPath(CONFIG_ID))
+      .then()
+      .statusCode(SC_OK)
+      .contentType(ContentType.JSON)
+      .body("value.region", is("us-east-1"))
+      .body("value.id", is((String) null));
+  }
+
+  @Test
+  public void postEmailSettings_negative_sesConfigurationDuplicateIdentities() {
+    var identities = new JsonArray()
+      .add(new JsonObject().put("address", "a@b.c").put("name", "First"))
+      .add(new JsonObject().put("address", "a@b.c").put("name", "Second"));
+    var emailSetting = buildEmailSettings("ses-configuration", new JsonObject().put("identities", identities));
+
+    var expectedError = new JsonObject()
+      .put("message", "Invalid value in setting")
+      .put("code", "validation_error")
+      .put("parameters", new JsonArray()
+        .add(new JsonObject().put("key", "value.identities").put("value", "duplicate address: a@b.c")));
+    var expectedErrors = new JsonObject().put("errors", new JsonArray(List.of(expectedError)));
+
+    post(REST_PATH_MAIL_SETTINGS, emailSetting.encodePrettily())
+      .then()
+      .statusCode(SC_UNPROCESSABLE_ENTITY)
+      .contentType(ContentType.JSON)
+      .body(matchesJson(expectedErrors));
+  }
+
+  @Test
   public void postEmailSettings_negative_missingField() {
     var smtpConfiguration = buildSmtpConfiguration();
     smtpConfiguration.remove("host");
@@ -94,7 +162,7 @@ public class EmailSettingsAPITest extends AbstractAPITest {
     var emailSetting = buildValidEmailSettings().put("key", "new-smtp-configuration");
 
     var expectedError = new JsonObject()
-      .put("message", "Key must be one of: [smtp-configuration]")
+      .put("message", "Key must be one of: [delivery-channel, ses-configuration, smtp-configuration]")
       .put("code", "validation_error")
       .put("parameters", new JsonArray()
         .add(new JsonObject().put("key", "key").put("value", "invalid value")));
@@ -266,7 +334,7 @@ public class EmailSettingsAPITest extends AbstractAPITest {
     var emailSettingToPut = emailSetting.copy().put("key", "new-smtp-configuration");
 
     var expectedError = new JsonObject()
-      .put("message", "Key must be one of: [smtp-configuration]")
+      .put("message", "Key must be one of: [delivery-channel, ses-configuration, smtp-configuration]")
       .put("code", "validation_error")
       .put("parameters", new JsonArray()
         .add(new JsonObject().put("key", "key").put("value", "invalid value")));
@@ -372,6 +440,64 @@ public class EmailSettingsAPITest extends AbstractAPITest {
       .body(matchesJson(emailSetting, ignoredProperties()));
   }
 
+  @Test
+  public void deleteExpiredMessages_usesExpirationHoursOfSesConfiguration() {
+    post(REST_PATH_MAIL_SETTINGS, buildEmailSettings("delivery-channel",
+      new JsonObject().put("channel", "SES"), UUID.randomUUID().toString()).encodePrettily())
+      .then().statusCode(SC_CREATED);
+    post(REST_PATH_MAIL_SETTINGS, buildEmailSettings("ses-configuration",
+      new JsonObject().put("expirationHours", 1), UUID.randomUUID().toString()).encodePrettily())
+      .then().statusCode(SC_CREATED);
+
+    var oldEmail = storeDeliveredEmail(Instant.now().minus(Duration.ofHours(2)));
+    var freshEmail = storeDeliveredEmail(Instant.now().minus(Duration.ofMinutes(5)));
+
+    deleteEmailByDateAndStatus("", "")
+      .then()
+      .statusCode(SC_NO_CONTENT);
+
+    var remaining = convertEntriesToJson(getEmails(DELIVERED).then().statusCode(SC_OK)
+      .extract().response()).getEmailEntity();
+    assertEquals(1, remaining.size());
+    assertEquals(freshEmail.getId(), remaining.getFirst().getId());
+    assertTrue(remaining.stream().noneMatch(e -> e.getId().equals(oldEmail.getId())));
+  }
+
+  @Test
+  public void deleteExpiredMessages_sesSelectedWithoutConfiguration_usesDefaultExpiration() {
+    post(REST_PATH_MAIL_SETTINGS, buildEmailSettings("delivery-channel",
+      new JsonObject().put("channel", "SES"), UUID.randomUUID().toString()).encodePrettily())
+      .then().statusCode(SC_CREATED);
+
+    var email = storeDeliveredEmail(Instant.now().minus(Duration.ofHours(2)));
+
+    deleteEmailByDateAndStatus("", "")
+      .then()
+      .statusCode(SC_NO_CONTENT);
+
+    var remaining = convertEntriesToJson(getEmails(DELIVERED).then().statusCode(SC_OK)
+      .extract().response()).getEmailEntity();
+    assertEquals(1, remaining.size());
+    assertEquals(email.getId(), remaining.getFirst().getId());
+  }
+
+  private EmailEntity storeDeliveredEmail(Instant date) {
+    var email = new EmailEntity()
+      .withId(UUID.randomUUID().toString())
+      .withNotificationId("1")
+      .withTo("recipient@folio.org")
+      .withFrom("sender@folio.org")
+      .withHeader("Subject")
+      .withBody("Body")
+      .withOutputFormat("text/plain")
+      .withStatus(DELIVERED)
+      .withMessage("The message has been delivered")
+      .withDate(Date.from(date));
+    postgresClient.save(EMAIL_STATISTICS_TABLE_NAME, email.getId(), email)
+      .toCompletionStage().toCompletableFuture().join();
+    return email;
+  }
+
   private static String emailSettingByIdPath(String id) {
     return REST_PATH_MAIL_SETTINGS + "/" + id;
   }
@@ -394,6 +520,19 @@ public class EmailSettingsAPITest extends AbstractAPITest {
       .put("id", CONFIG_ID)
       .put("key", "smtp-configuration")
       .put("value", buildSmtpConfiguration())
+      .put("scope", "mod-email")
+      .put("_version", 1);
+  }
+
+  private static JsonObject buildEmailSettings(String key, JsonObject value) {
+    return buildEmailSettings(key, value, CONFIG_ID);
+  }
+
+  private static JsonObject buildEmailSettings(String key, JsonObject value, String id) {
+    return new JsonObject()
+      .put("id", id)
+      .put("key", key)
+      .put("value", value)
       .put("scope", "mod-email")
       .put("_version", 1);
   }

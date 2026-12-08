@@ -28,8 +28,8 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.function.Function;
 import org.folio.exceptions.ConfigurationException;
+import org.folio.exceptions.EmailConfigurationNotFoundException;
 import org.folio.exceptions.SmtpConfigurationException;
-import org.folio.exceptions.SmtpConfigurationNotFoundException;
 import org.folio.okapi.common.XOkapiHeaders;
 import org.folio.rest.client.OkapiClient;
 import org.folio.rest.jaxrs.model.SmtpConfiguration;
@@ -229,7 +229,7 @@ public class SmtpConfigurationProviderTest {
   }
 
   private static Future<SmtpConfiguration> notFoundConfigFuture() {
-    return failedFuture(new SmtpConfigurationNotFoundException());
+    return failedFuture(new EmailConfigurationNotFoundException());
   }
 
   private Future<?> withTransHandler(InvocationOnMock inv) {

@@ -7,6 +7,10 @@
 * Add `identities` (sender address + optional display name) to the SMTP configuration; a matching `from` address is rendered as `"Name" <addr>` ([MODEMAIL-127](https://folio-org.atlassian.net/browse/MODEMAIL-127))
 * Add optional `bcc` field to `POST /email`, resolved against SMTP `identities` like `from` ([MODEMAIL-129](https://folio-org.atlassian.net/browse/MODEMAIL-129))
 * Change `bcc` field to an array of email addresses ([MODEMAIL-131](https://folio-org.atlassian.net/browse/MODEMAIL-131))
+* Add Amazon SES delivery channel (SES v2 API) selectable per tenant through the new `delivery-channel` and `ses-configuration` settings
+
+### Dependencies
+* Add `software.amazon.awssdk:sesv2` and `apache5-client` 2.59.0 (AWS SDK for Java v2)
 
 ## v1.20.0 2026-04-16
 

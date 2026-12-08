@@ -26,15 +26,16 @@ import javax.ws.rs.core.Response;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.folio.domain.ChannelConfiguration;
+import org.folio.domain.EmailConfiguration;
 import org.folio.exceptions.ConfigurationException;
 import org.folio.exceptions.SmtpConfigurationException;
 import org.folio.rest.jaxrs.model.EmailEntity;
 import org.folio.rest.jaxrs.model.EmailEntity.Status;
 import org.folio.rest.jaxrs.model.EmailEntries;
-import org.folio.rest.jaxrs.model.SmtpConfiguration;
 import org.folio.rest.persist.PostgresClient;
 import org.folio.services.MailSettingsService;
-import org.folio.services.SmtpConfigurationProvider;
+import org.folio.services.EmailConfigurationProvider;
 import org.folio.services.email.MailService;
 import org.folio.services.storage.StorageService;
 import org.folio.util.ClockUtil;
@@ -58,7 +59,7 @@ public abstract class AbstractEmail {
 
   private MailService mailService;
   private StorageService storageService;
-  private SmtpConfigurationProvider smtpConfigurationProvider;
+  private EmailConfigurationProvider emailConfigurationProvider;
 
 
   public AbstractEmail(Vertx vertx, String tenantId) {
@@ -77,7 +78,7 @@ public abstract class AbstractEmail {
 
     var mailSettingsService = new MailSettingsService();
     var postgresClient = PostgresClient.getInstance(vertx, tenantId);
-    smtpConfigurationProvider = new SmtpConfigurationProvider(vertx, mailSettingsService, postgresClient);
+    emailConfigurationProvider = new EmailConfigurationProvider(vertx, mailSettingsService, postgresClient);
   }
 
   protected Future<EmailEntity> processEmail(EmailEntity email,
@@ -103,20 +104,20 @@ public abstract class AbstractEmail {
     }
     log.debug("processEmails:: Trying to process a batch of {} emails", emails.size());
 
-    return smtpConfigurationProvider.lookup(okapiHeaders)
+    return emailConfigurationProvider.lookup(okapiHeaders)
       .compose(config -> mapInOrder(emails, email -> processEmail(email, config)))
       .recover(t -> handleFailure(emails, t))
       .onSuccess(r -> log.debug("processEmails:: result count: {}", r::size));
   }
 
   protected Future<EmailEntity> processEmail(EmailEntity email,
-    SmtpConfiguration smtpConfiguration) {
+    ChannelConfiguration channelConfiguration) {
 
-    log.debug("processEmail:: smtpConfiguration present");
+    log.debug("processEmail:: channel: {}", channelConfiguration::channel);
 
-    applyConfiguration(email, smtpConfiguration);
+    applyConfiguration(email, channelConfiguration.configuration());
 
-    return sendEmail(email, smtpConfiguration)
+    return sendEmail(email, channelConfiguration)
       .map(this::handleSuccess)
       .otherwise(t -> handleFailure(email, t))
       .compose(this::saveEmail)
@@ -169,10 +170,12 @@ public abstract class AbstractEmail {
       .compose(r -> failedFuture(throwable));
   }
 
-  protected Future<EmailEntity> sendEmail(EmailEntity email, SmtpConfiguration smtpConfiguration) {
-    log.debug("sendEmail:: smtpConfiguration present");
+  protected Future<EmailEntity> sendEmail(EmailEntity email,
+    ChannelConfiguration channelConfiguration) {
 
-    return mailService.sendEmail(tenantId, mapFrom(smtpConfiguration), mapFrom(email))
+    log.debug("sendEmail:: channel: {}", channelConfiguration::channel);
+
+    return mailService.sendEmail(tenantId, channelConfiguration.toJson(), mapFrom(email))
       .map(email)
       .onSuccess(result -> log.debug("sendEmail:: result"));
   }
@@ -254,11 +257,11 @@ public abstract class AbstractEmail {
     return DATE_PATTERN.matcher(expirationDate).matches();
   }
 
-  private static void applyConfiguration(EmailEntity email, SmtpConfiguration smtpConfiguration) {
-    log.debug("applyConfiguration:: smtpConfiguration present");
+  private static void applyConfiguration(EmailEntity email, EmailConfiguration configuration) {
+    log.debug("applyConfiguration:: configuration present");
     if (StringUtils.isBlank(email.getFrom())) {
-      log.debug("applyConfiguration:: 'from' field is blank, copying it from SMTP configuration");
-      email.withFrom(smtpConfiguration.getFrom());
+      log.debug("applyConfiguration:: 'from' field is blank, copying it from the channel configuration");
+      email.withFrom(configuration.getFrom());
     }
   }
 

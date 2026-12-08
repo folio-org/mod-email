@@ -23,6 +23,7 @@
     <aspectj.version>1.9.25.1</aspectj.version>
     <log4j-bom.version>2.25.3</log4j-bom.version>
     <commons-lang3.version>3.20.0</commons-lang3.version>
+    <aws-sdk.version>2.59.0</aws-sdk.version>
 
     <!-- Folio dependencies -->
     <raml-module-builder.version>36.0.0</raml-module-builder.version>
@@ -63,6 +64,25 @@
       <groupId>io.vertx</groupId>
       <artifactId>vertx-service-proxy</artifactId>
       <version>${vertx.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>software.amazon.awssdk</groupId>
+      <artifactId>sesv2</artifactId>
+      <exclusions>
+        <!--
+          Excluded because netty-nio-client targets Netty 4.1.x while Vert.x 5.0.6 pins Netty 4.2.9.Final,
+          and only one Netty may be on the classpath. The module uses the blocking SesV2Client with
+          apache5-client instead (see SesMailSender).
+        -->
+        <exclusion>
+          <groupId>software.amazon.awssdk</groupId>
+          <artifactId>netty-nio-client</artifactId>
+        </exclusion>
+      </exclusions>
+    </dependency>
+    <dependency>
+      <groupId>software.amazon.awssdk</groupId>
+      <artifactId>apache5-client</artifactId>
     </dependency>
     <dependency>
       <groupId>io.vertx</groupId>
@@ -171,6 +191,13 @@
         <groupId>io.vertx</groupId>
         <artifactId>vertx-stack-depchain</artifactId>
         <version>${vertx.version}</version>
+        <type>pom</type>
+        <scope>import</scope>
+      </dependency>
+      <dependency>
+        <groupId>software.amazon.awssdk</groupId>
+        <artifactId>bom</artifactId>
+        <version>${aws-sdk.version}</version>
         <type>pom</type>
         <scope>import</scope>
       </dependency>

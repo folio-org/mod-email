@@ -6,7 +6,7 @@ import static org.folio.repository.SmtpConfigurationRepository.SMTP_CONFIGURATIO
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
-import org.folio.exceptions.SmtpConfigurationNotFoundException;
+import org.folio.exceptions.EmailConfigurationNotFoundException;
 import org.folio.rest.jaxrs.model.SmtpConfiguration;
 import org.folio.rest.persist.Conn;
 import org.folio.rest.persist.Criteria.Criterion;
@@ -25,7 +25,7 @@ public class SmtpConfigurationService {
 
     return conn.get(SMTP_CONFIGURATION_TABLE_NAME, SmtpConfiguration.class, criterion)
       .compose(results -> results.getResults().isEmpty()
-        ? failedFuture(new SmtpConfigurationNotFoundException())
+        ? failedFuture(new EmailConfigurationNotFoundException())
         : succeededFuture(results.getResults().getFirst()))
       .compose(EmailUtils::validateSmtpConfiguration);
   }

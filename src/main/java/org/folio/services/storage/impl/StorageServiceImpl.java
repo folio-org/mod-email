@@ -108,7 +108,7 @@ public class StorageServiceImpl implements StorageService {
 
   private Future<Integer> getExpirationHoursFromConfig(String tenantId) {
     return PostgresClient.getInstance(vertx, tenantId)
-      .withConn(conn -> new MailSettingsService().getSmtpConfigSetting(conn))
+      .withConn(conn -> new MailSettingsService().getActiveConfigSetting(conn))
       .otherwise(error -> {
         logger.warn("getExpirationHoursFromConfig:: configuration not found, using empty placeholder", error);
         return new SmtpConfiguration();
