@@ -43,7 +43,7 @@ public class MailSettingsService {
   private <T extends EmailConfiguration> Future<T> findConfiguration(Conn conn, String configKey,
     Class<T> configType) {
 
-    log.info("findConfiguration:: configKey={}, configType={}",  configKey, configType);
+    log.info("findConfiguration:: configKey={}, configType={}",  configKey, configType.getSimpleName());
 
     return findSettingsByKey(conn, configKey)
       .map(results -> extractConfiguration(results, configType))
@@ -119,7 +119,8 @@ public class MailSettingsService {
   }
 
   private static Future<Results<Setting>> findSettingsByKey(Conn conn, String key) {
-    var searchCriteria = new Criteria().addField("'key'")
+    var searchCriteria = new Criteria()
+      .addField("'key'")
       .setOperation("=")
       .setVal(key);
 

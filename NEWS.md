@@ -10,7 +10,7 @@
 * Add Amazon SES delivery channel (SES v2 API) selectable per tenant through the new `delivery-channel` and `ses-configuration` settings
 
 ### Dependencies
-* Add `software.amazon.awssdk:sesv2` and `apache5-client` 2.59.0 (AWS SDK for Java v2)
+* Add `software.amazon.awssdk:sesv2`, `sts` and `apache5-client` 2.59.0 (AWS SDK for Java v2); `sts` enables web identity (IRSA) and role-assuming credentials
 
 ## v1.20.0 2026-04-16
 

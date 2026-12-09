@@ -211,28 +211,26 @@ properties (`aws.accessKeyId`, `aws.secretAccessKey`), environment variables (`A
 web identity token, shared profile files, container credentials and the EC2 instance profile. No access keys are stored in
 module settings.
 
-The module bundles only the SES v2 and Apache5 HTTP client modules of the SDK; the SDK `sts` and `sso` modules are not on the
-classpath. Therefore the following credential sources work:
+The module bundles the SES v2, STS and Apache5 HTTP client modules of the SDK; the SDK `sso` module is not on the classpath.
+The following credential sources work:
 
 * JVM system properties and environment variables.
+* Web identity tokens (`AWS_WEB_IDENTITY_TOKEN_FILE` with `AWS_ROLE_ARN`), in particular IAM roles for service accounts (IRSA)
+  on Amazon EKS / Kubernetes. They are exchanged for temporary credentials through the AWS STS endpoint of the region, so the
+  pod must be able to reach it.
 * Container credentials, for example an ECS task role (`AWS_CONTAINER_CREDENTIALS_RELATIVE_URI` and similar variables).
 * The EC2 instance profile (an IAM role attached to the EC2 instance).
 * Shared profile files (`~/.aws/credentials`, `~/.aws/config`) whose profile holds static keys (`aws_access_key_id`,
-  `aws_secret_access_key`) or a `credential_process`.
+  `aws_secret_access_key`), a `credential_process`, a `role_arn` with `source_profile` or `credential_source`, or a web
+  identity token file.
 
-The recommended setup on AWS is an IAM role attached to the ECS task (task role) or to the EC2 instance (instance profile).
+The recommended setup on AWS is an IAM role: an IRSA role for the pod on EKS, a task role on ECS, or an instance profile on EC2.
+If the pod has no usable role of its own, the chain falls through to the next source, typically the instance profile of the node.
+The role named in the AWS error message of a failed send shows which identity was actually used.
 
-The following common sources do NOT work, because they need the SDK `sts` or `sso` module, which is not bundled:
-
-* Web identity tokens (`AWS_WEB_IDENTITY_TOKEN_FILE` with `AWS_ROLE_ARN`), in particular IAM roles for service accounts (IRSA)
-  on Amazon EKS / Kubernetes. The SDK reports `To use web identity tokens, the 'sts' service module must be on the class path`;
-  that step of the chain then fails and the chain continues with the following sources, so a credentials source of the node
-  (for example the EC2 instance profile) may be used instead of the intended role.
-* Profiles that assume a role (`role_arn` with `source_profile` or `credential_source`) or that use a web identity token file.
-* SSO profiles (`sso_start_url`, `sso_session` and similar properties).
-
-Supporting them requires adding the `software.amazon.awssdk:sts` and/or `software.amazon.awssdk:sso` dependency to the
-module build (`pom.xml`) and rebuilding the module; this is not possible through configuration.
+SSO profiles (`sso_start_url`, `sso_session` and similar properties) do NOT work, because the SDK `sso` module is not bundled.
+Supporting them requires adding the `software.amazon.awssdk:sso` dependency to the module build (`pom.xml`) and rebuilding the
+module; this is not possible through configuration.
 
 ### Region
 
@@ -251,11 +249,10 @@ AWS_ENDPOINT_URL_SESV2=https://vpce-0123456789abcdef-abcdefgh.email.eu-central-1
 
 ### IAM permissions
 
-The identity of the module (IAM role or user) needs the `ses:SendEmail` action. Sending raw content uses the same SES v2
-`SendEmail` operation, so no separate permission for raw content is required by the documentation. The AWS authorization
-reference for Amazon SES v2 maps the `SendEmail` operation to the IAM actions `ses:SendEmail`, `ses:SendRawEmail` and
-`ses:SendTemplatedEmail`, and the Amazon SES Developer Guide examples grant `ses:SendEmail` together with
-`ses:SendRawEmail`; the example below follows those examples.
+The identity of the module (IAM role or user) needs both `ses:SendEmail` and `ses:SendRawEmail`. The module sends a raw MIME
+message through the SES v2 `SendEmail` operation, and SES authorizes such a request against `ses:SendRawEmail` on the sender
+identity. With only `ses:SendEmail` granted, sending fails with `User '...' is not authorized to perform 'ses:SendRawEmail'
+on resource 'arn:aws:ses:<region>:<account>:identity/<sender>'` (HTTP 403).
 
 For `SendEmail` the resource types are `identity` (required) and, optionally, `configuration-set` and `template`
 (`template` is not used by `mod-email`). The Developer Guide states that, for policies that allow only email-sending actions,
