@@ -23,12 +23,15 @@ import org.folio.rest.jaxrs.model.Error;
 import org.folio.rest.jaxrs.model.Parameter;
 import org.folio.rest.jaxrs.model.Setting;
 import org.folio.rest.jaxrs.model.SettingCollection;
+import org.folio.rest.jaxrs.model.SettingSummary;
 import org.folio.rest.jaxrs.resource.EmailSettings.DeleteEmailSettingsByIdResponse;
 import org.folio.rest.jaxrs.resource.EmailSettings.GetEmailSettingsByIdResponse;
 import org.folio.rest.jaxrs.resource.EmailSettings.GetEmailSettingsResponse;
 import org.folio.rest.jaxrs.resource.EmailSettings.PostEmailSettingsResponse;
 import org.folio.rest.persist.Conn;
 import org.folio.rest.persist.PgUtil;
+import org.folio.util.CollectionQueryUtil;
+import org.folio.util.SettingSummaryMapper;
 import org.folio.util.SmtpConfigurationValueVerifier;
 
 public abstract class AbstractMailSettings {
@@ -43,7 +46,11 @@ public abstract class AbstractMailSettings {
   }
 
   /**
-   * Finds settings by a CQL query.
+   * Finds settings by a CQL query and returns their summaries.
+   *
+   * <p>The collection contains {@link SettingSummary} records: for {@code smtp-configuration} only
+   * the sender side, without the SMTP server connection settings and credentials. The complete
+   * setting is available through {@link #findSettingById}.</p>
    *
    * @param query  the CQL query string (may be null or empty for default)
    * @param offset the result offset for paging
@@ -52,8 +59,14 @@ public abstract class AbstractMailSettings {
    */
   protected Future<Response> findSettingsByQuery(String query, int offset, int limit,
     Map<String, String> okapiHeaders, Context context) {
-    return PgUtil.get(SETTINGS_TABLE, Setting.class, SettingCollection.class, query, offset, limit,
-      okapiHeaders, context, GetEmailSettingsResponse.class);
+    return CollectionQueryUtil.getAndMap(SETTINGS_TABLE, Setting.class, query, offset, limit,
+      okapiHeaders, context,
+      (settings, totalRecords) -> GetEmailSettingsResponse.respond200WithApplicationJson(
+        new SettingCollection()
+          .withSettings(settings.stream().map(SettingSummaryMapper::toSettingSummary).toList())
+          .withTotalRecords(totalRecords)),
+      GetEmailSettingsResponse::respond400WithTextPlain,
+      GetEmailSettingsResponse::respond500WithTextPlain);
   }
 
   /**

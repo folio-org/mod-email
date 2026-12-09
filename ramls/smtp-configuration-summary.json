@@ -1,0 +1,39 @@
+{
+  "$schema": "http://json-schema.org/draft-04/schema#",
+  "description": "Summary of the SMTP configuration returned by the collection GETs (GET /email/settings, GET /smtp-configuration). It contains only the sender side: id, from, identities, emailHeaders and metadata. The SMTP server connection settings and credentials (host, port, username, password, TLS/authentication options, timeouts, expirationHours) are deliberately absent; read them with the item GET (GET /email/settings/{id}, GET /smtp-configuration/{id}).",
+  "title": "SMTP configuration summary schema",
+  "type": "object",
+  "javaType": "org.folio.rest.jaxrs.model.SmtpConfigurationSummary",
+  "properties": {
+    "id": {
+      "description": "Unique UUID of the configuration",
+      "$ref": "raml-util/schemas/uuid.schema"
+    },
+    "from": {
+      "description": "Default sender address used when the email request has no 'from' field. Not matched against identities.",
+      "type": "string"
+    },
+    "identities": {
+      "description": "Sender identities: when the value of EmailEntity.from matches the email address of an identity, that identity is applied to the From header, including its display name if provided",
+      "type": "array",
+      "id": "identities",
+      "items": {
+        "$ref": "identity.json"
+      }
+    },
+    "emailHeaders": {
+      "description": "Custom email headers",
+      "type": "array",
+      "id": "emailHeaders",
+      "items": {
+        "$ref": "email_header.json"
+      }
+    },
+    "metadata": {
+      "description": "Metadata about creation and changes to the SMTP configuration provided by the server",
+      "type": "object",
+      "$ref": "raml-util/schemas/metadata.schema"
+    }
+  },
+  "additionalProperties": false
+}

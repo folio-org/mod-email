@@ -9,6 +9,7 @@ import static org.apache.http.HttpStatus.SC_UNPROCESSABLE_ENTITY;
 import static org.folio.matchers.JsonMatchers.matchesJson;
 import static org.folio.util.StubUtils.buildIncorrectWiserSmtpConfiguration;
 import static org.folio.util.StubUtils.buildSmtpConfiguration;
+import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.startsWith;
 
@@ -164,7 +165,7 @@ public class EmailSettingsAPITest extends AbstractAPITest {
 
     var postResponseJson = new JsonObject(createdSettingJsonString);
     var emailSettings = new JsonObject()
-      .put("settings", List.of(postResponseJson))
+      .put("settings", List.of(toExpectedSummary(postResponseJson)))
       .put("totalRecords", 1);
 
     get(REST_PATH_MAIL_SETTINGS)
@@ -172,6 +173,52 @@ public class EmailSettingsAPITest extends AbstractAPITest {
       .statusCode(SC_OK)
       .contentType(ContentType.JSON)
       .body(matchesJson(emailSettings));
+  }
+
+  @Test
+  public void getEmailSettings_positive_returnsSummaryWithoutServerSettings() {
+    var value = buildSmtpConfiguration()
+      .put("expirationHours", 12)
+      .put("idleTimeout", 30)
+      .put("connectTimeout", 10)
+      .put("identities", List.of(new JsonObject()
+        .put("address", "noreply@folio.org")
+        .put("name", "Library")));
+    var emailSetting = buildValidEmailSettings(UUID.randomUUID().toString(), value);
+    var settingId = emailSetting.getString("id");
+    post(REST_PATH_MAIL_SETTINGS, emailSetting.encodePrettily())
+      .then()
+      .statusCode(SC_CREATED);
+
+    var collectionValue = new JsonObject(get(REST_PATH_MAIL_SETTINGS)
+      .then()
+      .statusCode(SC_OK)
+      .contentType(ContentType.JSON)
+      .extract().body().asString())
+      .getJsonArray("settings")
+      .getJsonObject(0)
+      .getJsonObject("value");
+
+    var expectedValue = new JsonObject()
+      .put("from", value.getString("from"))
+      .put("identities", value.getJsonArray("identities"))
+      .put("emailHeaders", value.getJsonArray("emailHeaders"));
+    assertThat(collectionValue.encode(), matchesJson(expectedValue));
+
+    // the item GET still returns the complete configuration
+    get(emailSettingByIdPath(settingId))
+      .then()
+      .statusCode(SC_OK)
+      .contentType(ContentType.JSON)
+      .body(matchesJson(emailSetting, ignoredProperties()));
+  }
+
+  @Test
+  public void getEmailSettings_negative_invalidCql() {
+    get(REST_PATH_MAIL_SETTINGS + "?query=key==(")
+      .then()
+      .statusCode(SC_BAD_REQUEST)
+      .contentType(ContentType.TEXT);
   }
 
   @Test
@@ -203,7 +250,7 @@ public class EmailSettingsAPITest extends AbstractAPITest {
       .extract().body().asString();
 
     var settingsCollection = new JsonObject()
-      .put("settings", List.of(new JsonObject(createdSettingJsonString)))
+      .put("settings", List.of(toExpectedSummary(new JsonObject(createdSettingJsonString))))
       .put("totalRecords", 1);
 
     get(REST_PATH_MAIL_SETTINGS + "?query=scope==mod-email")
@@ -376,7 +423,24 @@ public class EmailSettingsAPITest extends AbstractAPITest {
     return REST_PATH_MAIL_SETTINGS + "/" + id;
   }
 
-  private static @NotNull List<String> ignoredProperties() {
+  /**
+   * The collection GET returns only the sender side of the SMTP configuration and no
+   * {@code _version}.
+   */
+  private static JsonObject toExpectedSummary(JsonObject setting) {
+    var value = setting.getJsonObject("value");
+    var summaryValue = new JsonObject();
+    for (var field : List.of("id", "from", "identities", "emailHeaders", "metadata")) {
+      if (value.containsKey(field)) {
+        summaryValue.put(field, value.getValue(field));
+      }
+    }
+    var summary = setting.copy().put("value", summaryValue);
+    summary.remove("_version");
+    return summary;
+  }
+
+    private static @NotNull List<String> ignoredProperties() {
     return List.of("metadata");
   }
 

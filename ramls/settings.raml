@@ -10,6 +10,7 @@ documentation:
 
 types:
   setting: !include setting.json
+  setting_summary: !include setting_summary.json
   setting_collection: !include setting_collection.json
   errors: !include raml-util/schemas/errors.schema
   error: !include raml-util/schemas/error.schema
@@ -37,7 +38,11 @@ resourceTypes:
       schemaCollection: setting_collection
       schemaItem: setting
   get:
-    description: Get a list of settings
+    description: |
+      Get a list of setting summaries: id, scope, key, value and metadata. For the key
+      smtp-configuration the value contains only id, from, identities, emailHeaders and metadata;
+      the SMTP server connection settings and credentials and _version are not returned. Use
+      GET /email/settings/{id} to read the complete setting, for example before a PUT.
     is: [
       searchable: { description: "CQL query", example: "key==EMAIL_SMTP_CONFIGURATION" },
       pageable

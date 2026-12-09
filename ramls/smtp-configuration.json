@@ -68,21 +68,7 @@
       "type": "array",
       "id": "identities",
       "items": {
-        "type": "object",
-        "properties": {
-          "address": {
-            "description": "Email address",
-            "type": "string"
-          },
-          "name": {
-            "description": "Optional display name used in the From header (RFC 5322)",
-            "type": "string"
-          }
-        },
-        "additionalProperties": false,
-        "required": [
-          "address"
-        ]
+        "$ref": "identity.json"
       }
     },
     "emailHeaders": {
@@ -90,22 +76,7 @@
       "type": "array",
       "id": "emailHeaders",
       "items": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "description": "Custom header name",
-            "type": "string"
-          },
-          "value": {
-            "description": "Custom header value",
-            "type": "string"
-          }
-        },
-        "additionalProperties": false,
-        "required": [
-          "name",
-          "value"
-        ]
+        "$ref": "email_header.json"
       }
     },
     "idleTimeout": {
