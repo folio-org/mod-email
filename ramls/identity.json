@@ -1,0 +1,20 @@
+{
+  "$schema": "http://json-schema.org/draft-04/schema#",
+  "description": "Sender identity: an email address with an optional display name",
+  "type": "object",
+  "javaType": "org.folio.rest.jaxrs.model.Identity",
+  "properties": {
+    "address": {
+      "description": "Email address",
+      "type": "string"
+    },
+    "name": {
+      "description": "Optional display name used in the From header (RFC 5322)",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "address"
+  ]
+}

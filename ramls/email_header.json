@@ -1,0 +1,21 @@
+{
+  "$schema": "http://json-schema.org/draft-04/schema#",
+  "description": "Custom email header",
+  "type": "object",
+  "javaType": "org.folio.rest.jaxrs.model.EmailHeader",
+  "properties": {
+    "name": {
+      "description": "Custom header name",
+      "type": "string"
+    },
+    "value": {
+      "description": "Custom header value",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "name",
+    "value"
+  ]
+}

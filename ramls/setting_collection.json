@@ -1,15 +1,15 @@
 {
   "$schema": "http://json-schema.org/draft-04/schema#",
-  "description": "Collection of setting records",
+  "description": "Collection of setting summaries; use the item GET for the complete setting",
   "type": "object",
   "properties": {
     "settings": {
-      "description": "The list of settings in this collection",
+      "description": "The list of setting summaries in this collection",
       "type": "array",
       "id": "settings",
       "items": {
         "type": "object",
-        "$ref": "setting.json"
+        "$ref": "setting_summary.json"
       }
     },
     "totalRecords": {

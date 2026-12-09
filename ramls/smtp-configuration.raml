@@ -10,6 +10,7 @@ documentation:
     content: <b>API for managing SMTP server configuration</b>
 
 types:
+  smtp-configuration-summary: !include smtp-configuration-summary.json
   smtp-configurations: !include smtp-configurations.json
   smtp-configuration: !include smtp-configuration.json
   errors: !include raml-util/schemas/errors.schema
@@ -34,6 +35,10 @@ resourceTypes:
       schemaCollection: smtp-configurations
       schemaItem: smtp-configuration
   get:
+    description: |
+      Get a list of SMTP configuration summaries: only from, identities, emailHeaders, id and
+      metadata; the SMTP server connection settings and credentials are not returned. Use
+      GET /smtp-configuration/{smtpConfigurationId} to read the complete configuration.
     is: [pageable,
          searchable: {description: "by using CQL", example: "ssl=true"}]
   post:

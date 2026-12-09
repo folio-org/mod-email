@@ -53,9 +53,18 @@ public class SmtpConfigurationTest extends AbstractAPITest {
       .extract()
       .response();
 
+    // the collection GET returns only the sender side of the configuration
     JsonObject postResponseJson = new JsonObject(postResponse.body().asString());
+    JsonObject expectedSummary = new JsonObject()
+      .put("id", postResponseJson.getString("id"))
+      .put("from", smtpConfiguration.getString("from"))
+      .put("identities", smtpConfiguration.getJsonArray("identities"))
+      .put("emailHeaders", smtpConfiguration.getJsonArray("emailHeaders"));
+    if (postResponseJson.containsKey("metadata")) {
+      expectedSummary.put("metadata", postResponseJson.getJsonObject("metadata"));
+    }
     JsonObject smtpConfigurations = new JsonObject()
-      .put("smtpConfigurations", List.of(postResponseJson))
+      .put("smtpConfigurations", List.of(expectedSummary))
       .put("totalRecords", 1);
 
     get(REST_PATH_SMTP_CONFIGURATION)
