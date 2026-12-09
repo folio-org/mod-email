@@ -36,7 +36,7 @@ resourceTypes:
       schemaItem: smtp-configuration
   get:
     description: |
-      Get a list of SMTP configuration summaries: only from, identities, emailHeaders, id and
+      Get a list of SMTP configuration summaries: only id, from, identities, emailHeaders and
       metadata; the SMTP server connection settings and credentials are not returned. Use
       GET /smtp-configuration/{smtpConfigurationId} to read the complete configuration.
     is: [pageable,

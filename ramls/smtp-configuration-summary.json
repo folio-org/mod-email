@@ -1,6 +1,6 @@
 {
   "$schema": "http://json-schema.org/draft-04/schema#",
-  "description": "Summary of the SMTP configuration returned by the collection GETs (GET /email/settings, GET /smtp-configuration). It contains only the sender side. The SMTP server connection settings and credentials (host, port, username, password, TLS/authentication options, timeouts, expirationHours) are deliberately absent; read them with the item GET (GET /email/settings/{id}, GET /smtp-configuration/{id}).",
+  "description": "Summary of the SMTP configuration returned by the collection GETs (GET /email/settings, GET /smtp-configuration). It contains only the sender side: id, from, identities, emailHeaders and metadata. The SMTP server connection settings and credentials (host, port, username, password, TLS/authentication options, timeouts, expirationHours) are deliberately absent; read them with the item GET (GET /email/settings/{id}, GET /smtp-configuration/{id}).",
   "title": "SMTP configuration summary schema",
   "type": "object",
   "javaType": "org.folio.rest.jaxrs.model.SmtpConfigurationSummary",

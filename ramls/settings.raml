@@ -39,9 +39,10 @@ resourceTypes:
       schemaItem: setting
   get:
     description: |
-      Get a list of setting summaries. For the key smtp-configuration the value contains only
-      from, identities, emailHeaders, id and metadata; the SMTP server connection settings and
-      credentials are not returned. Use GET /email/settings/{id} to read the complete setting.
+      Get a list of setting summaries: id, scope, key, value and metadata. For the key
+      smtp-configuration the value contains only id, from, identities, emailHeaders and metadata;
+      the SMTP server connection settings and credentials and _version are not returned. Use
+      GET /email/settings/{id} to read the complete setting, for example before a PUT.
     is: [
       searchable: { description: "CQL query", example: "key==EMAIL_SMTP_CONFIGURATION" },
       pageable

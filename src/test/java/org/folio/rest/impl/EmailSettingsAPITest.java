@@ -424,7 +424,8 @@ public class EmailSettingsAPITest extends AbstractAPITest {
   }
 
   /**
-   * The collection GET returns only the sender side of the SMTP configuration.
+   * The collection GET returns only the sender side of the SMTP configuration and no
+   * {@code _version}.
    */
   private static JsonObject toExpectedSummary(JsonObject setting) {
     var value = setting.getJsonObject("value");
@@ -434,7 +435,9 @@ public class EmailSettingsAPITest extends AbstractAPITest {
         summaryValue.put(field, value.getValue(field));
       }
     }
-    return setting.copy().put("value", summaryValue);
+    var summary = setting.copy().put("value", summaryValue);
+    summary.remove("_version");
+    return summary;
   }
 
     private static @NotNull List<String> ignoredProperties() {

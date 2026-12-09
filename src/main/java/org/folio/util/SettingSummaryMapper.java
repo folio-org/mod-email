@@ -38,7 +38,6 @@ public final class SettingSummaryMapper {
       .withScope(setting.getScope() == null ? null
         : SettingSummary.Scope.fromValue(setting.getScope().value()))
       .withKey(setting.getKey())
-      .withVersion(setting.getVersion())
       .withMetadata(setting.getMetadata());
 
     if (!SMTP_CONFIG_KEY.equals(setting.getKey())) {

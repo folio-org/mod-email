@@ -2,6 +2,7 @@ package org.folio.util;
 
 import static org.folio.util.StubUtils.buildSmtpConfiguration;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
 
 import io.vertx.core.json.JsonObject;
@@ -42,8 +43,8 @@ public class SettingSummaryMapperTest {
     assertEquals(setting.getId(), summary.getId());
     assertEquals(SettingSummary.Scope.MOD_EMAIL, summary.getScope());
     assertEquals("smtp-configuration", summary.getKey());
-    assertEquals(Integer.valueOf(3), summary.getVersion());
     assertEquals(metadata, summary.getMetadata());
+    assertFalse(JsonObject.mapFrom(summary).containsKey("_version"));
 
     var expectedValue = new JsonObject()
       .put("from", "noreply@folio.org")

@@ -70,7 +70,7 @@ public class SmtpConfigurationTest extends AbstractAPITest {
     get(REST_PATH_SMTP_CONFIGURATION)
       .then()
       .statusCode(HttpStatus.SC_OK)
-      .body(matchesJson(smtpConfigurations, List.of("metadata")));
+      .body(matchesJson(smtpConfigurations));
   }
 
   @Test
