@@ -53,6 +53,42 @@ public class SettingSummaryMapperTest {
   }
 
   @Test
+  public void toSettingSummary_absentListsStayAbsent() {
+    var value = buildSmtpConfiguration();
+    value.remove("identities");
+    value.remove("emailHeaders");
+    var setting = new Setting()
+      .withId(UUID.randomUUID().toString())
+      .withScope(Setting.Scope.MOD_EMAIL)
+      .withKey("smtp-configuration")
+      .withValue(value.getMap());
+
+    var summaryValue = JsonObject.mapFrom(SettingSummaryMapper.toSettingSummary(setting).getValue());
+
+    // like the item GET, which returns the stored value as it is
+    assertEquals(new JsonObject().put("from", "noreply@folio.org"), summaryValue);
+  }
+
+  @Test
+  public void toSettingSummary_emptyListsStayEmpty() {
+    var value = buildSmtpConfiguration()
+      .put("identities", List.of())
+      .put("emailHeaders", List.of());
+    var setting = new Setting()
+      .withId(UUID.randomUUID().toString())
+      .withScope(Setting.Scope.MOD_EMAIL)
+      .withKey("smtp-configuration")
+      .withValue(value.getMap());
+
+    var summaryValue = JsonObject.mapFrom(SettingSummaryMapper.toSettingSummary(setting).getValue());
+
+    assertEquals(new JsonObject()
+      .put("from", "noreply@folio.org")
+      .put("identities", List.of())
+      .put("emailHeaders", List.of()), summaryValue);
+  }
+
+  @Test
   public void toSettingSummary_unknownKey_hasNoValue() {
     var setting = new Setting()
       .withId(UUID.randomUUID().toString())

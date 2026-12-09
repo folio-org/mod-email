@@ -20,6 +20,8 @@ import org.folio.rest.jaxrs.model.SmtpConfigurationSummary;
 public final class SettingSummaryMapper {
 
   private static final Logger log = LogManager.getLogger(SettingSummaryMapper.class);
+  private static final String IDENTITIES = "identities";
+  private static final String EMAIL_HEADERS = "emailHeaders";
 
   private SettingSummaryMapper() {
     throw new IllegalStateException("Utility class cannot be initialized");
@@ -45,8 +47,18 @@ public final class SettingSummaryMapper {
     }
 
     try {
-      var smtpConfiguration = JsonObject.mapFrom(setting.getValue()).mapTo(SmtpConfiguration.class);
-      return summary.withValue(toSmtpConfigurationSummary(smtpConfiguration));
+      var storedValue = JsonObject.mapFrom(setting.getValue());
+      var smtpConfiguration = storedValue.mapTo(SmtpConfiguration.class);
+      var smtpSummary = toSmtpConfigurationSummary(smtpConfiguration);
+      // the generated classes default lists to []; return a list only if it is stored,
+      // like the item GET, which returns the stored value as it is
+      if (!storedValue.containsKey(IDENTITIES)) {
+        smtpSummary.setIdentities(null);
+      }
+      if (!storedValue.containsKey(EMAIL_HEADERS)) {
+        smtpSummary.setEmailHeaders(null);
+      }
+      return summary.withValue(smtpSummary);
     } catch (RuntimeException e) {
       // never log the value itself: it contains the SMTP credentials
       log.warn("toSettingSummary:: value of setting {} cannot be converted, value omitted: {}",
