@@ -77,4 +77,27 @@ public class ChannelConfigurationTest {
 
     assertThrows(IllegalArgumentException.class, () -> ChannelConfiguration.fromJson(json));
   }
+
+  @Test
+  public void fromJson_configurationIsNotAnObject_throwsIllegalArgument() {
+    var json = new JsonObject().put("channel", "SES").put("configuration", "us-east-1");
+
+    assertThrows(IllegalArgumentException.class, () -> ChannelConfiguration.fromJson(json));
+  }
+
+  @Test
+  public void fromJson_configurationInvalidForChannel_throwsIllegalArgument() {
+    var json = new JsonObject()
+      .put("channel", "SES")
+      .put("configuration", new JsonObject().put("host", "smtp.folio.org"));
+
+    assertThrows(IllegalArgumentException.class, () -> ChannelConfiguration.fromJson(json));
+  }
+
+  @Test
+  public void fromJson_lowercaseChannel_throwsIllegalArgument() {
+    var json = new JsonObject().put("channel", "ses").put("configuration", new JsonObject());
+
+    assertThrows(IllegalArgumentException.class, () -> ChannelConfiguration.fromJson(json));
+  }
 }

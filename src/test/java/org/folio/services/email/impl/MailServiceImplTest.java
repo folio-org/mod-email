@@ -38,7 +38,9 @@ import com.github.tomakehurst.wiremock.junit.WireMockRule;
 
 import io.vertx.core.Future;
 import io.vertx.core.Vertx;
+import io.vertx.ext.mail.MailClient;
 import io.vertx.ext.mail.MailMessage;
+import io.vertx.ext.mail.MailResult;
 import org.mockito.ArgumentCaptor;
 import io.vertx.ext.unit.TestContext;
 import io.vertx.ext.unit.junit.VertxUnitRunner;
@@ -81,9 +83,8 @@ public class MailServiceImplTest {
 
     var mailServiceImpl = new MailServiceImpl(Vertx.vertx());
     mailServiceImpl.sendEmail(tenantId, smtpEnvelope(smtpConfiguration), mapFrom(emailEntity))
-      .onComplete(context.asyncAssertFailure(x -> {
-        assertThat(mailServiceImpl.getMailConfig(tenantId).getAuthMethods(), is(AUTH_METHODS));
-      }));
+      .onComplete(context.asyncAssertFailure(
+        x -> assertThat(mailServiceImpl.getMailConfig(tenantId).getAuthMethods(), is(AUTH_METHODS))));
   }
 
   @Test
@@ -288,6 +289,62 @@ public class MailServiceImplTest {
     service.sendEmail(TENANT_ID, bareSmtp, mapFrom(buildEmail()))
       .onComplete(context.asyncAssertFailure(error -> {
         assertEquals("Unknown delivery channel: null", error.getMessage());
+        verifyNoInteractions(mailClientProvider, sesSender);
+      }));
+  }
+
+  @Test
+  public void sendEmail_smtpChannel_usesMailClientNotSes(TestContext context) {
+    var smtpConfiguration = buildSmtpConfiguration("user", "pws", "localhost", 2500, AUTH_METHODS);
+    var emailJson = mapFrom(buildEmail());
+    var mailClient = mock(MailClient.class);
+    var mailClientProvider = mock(MailClientProvider.class);
+    var sesSender = mock(SesMailSender.class);
+    when(mailClientProvider.get(eq(TENANT_ID), eq(smtpConfiguration)))
+      .thenReturn(Future.succeededFuture(mailClient));
+    when(mailClient.sendMail(any(MailMessage.class)))
+      .thenReturn(Future.succeededFuture(new MailResult()));
+
+    var service = new MailServiceImpl(Vertx.vertx(), mailClientProvider, sesSender);
+
+    service.sendEmail(TENANT_ID, smtpEnvelope(smtpConfiguration), emailJson)
+      .onComplete(context.asyncAssertSuccess(result -> {
+        assertEquals(emailJson, result);
+        verify(mailClient).sendMail(any(MailMessage.class));
+        verifyNoInteractions(sesSender);
+      }));
+  }
+
+  @Test
+  public void sendEmail_smtpFailure_failsAndDoesNotUseSes(TestContext context) {
+    var smtpConfiguration = buildSmtpConfiguration("user", "pws", "localhost", 2500, AUTH_METHODS);
+    var mailClient = mock(MailClient.class);
+    var mailClientProvider = mock(MailClientProvider.class);
+    var sesSender = mock(SesMailSender.class);
+    when(mailClientProvider.get(eq(TENANT_ID), eq(smtpConfiguration)))
+      .thenReturn(Future.succeededFuture(mailClient));
+    when(mailClient.sendMail(any(MailMessage.class)))
+      .thenReturn(Future.failedFuture(new IllegalStateException("smtp down")));
+
+    var service = new MailServiceImpl(Vertx.vertx(), mailClientProvider, sesSender);
+
+    service.sendEmail(TENANT_ID, smtpEnvelope(smtpConfiguration), mapFrom(buildEmail()))
+      .onComplete(context.asyncAssertFailure(error -> {
+        assertEquals("smtp down", error.getMessage());
+        verifyNoInteractions(sesSender);
+      }));
+  }
+
+  @Test
+  public void sendEmail_sesChannel_missingConfiguration_failsWithoutSending(TestContext context) {
+    var sesSender = mock(SesMailSender.class);
+    var mailClientProvider = mock(MailClientProvider.class);
+    var service = new MailServiceImpl(Vertx.vertx(), mailClientProvider, sesSender);
+    var envelope = new JsonObject().put("channel", "SES");
+
+    service.sendEmail(TENANT_ID, envelope, mapFrom(buildEmail()))
+      .onComplete(context.asyncAssertFailure(error -> {
+        assertEquals("Delivery channel configuration is not specified", error.getMessage());
         verifyNoInteractions(mailClientProvider, sesSender);
       }));
   }

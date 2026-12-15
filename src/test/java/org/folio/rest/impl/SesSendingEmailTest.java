@@ -87,6 +87,38 @@ public class SesSendingEmailTest extends AbstractAPITest {
   }
 
   @Test
+  public void shouldUseDefaultFromOfSesConfiguration() {
+    postSesConfiguration(sesConfiguration().put("from", sender(verifiedDomain)));
+    postDeliveryChannel("SES");
+
+    var email = buildEmail(null);
+
+    sendEmail(email).then()
+      .statusCode(HttpStatus.SC_OK)
+      .body(is("The message has been delivered to " + SIMULATOR_SUCCESS));
+
+    var stored = getStoredEmail(email.getNotificationId());
+    assertEquals(DELIVERED, stored.getStatus());
+    assertEquals(sender(verifiedDomain), stored.getFrom());
+  }
+
+  @Test
+  public void shouldFailWhenThereIsNoSenderAnywhere() {
+    postSesConfiguration(sesConfiguration());
+    postDeliveryChannel("SES");
+
+    var email = buildEmail(null);
+
+    sendEmail(email).then()
+      .statusCode(HttpStatus.SC_OK)
+      .body(containsString("'from' address is not specified"));
+
+    var stored = getStoredEmail(email.getNotificationId());
+    assertEquals(FAILURE, stored.getStatus());
+    assertThat(stored.getMessage(), containsString("'from' address is not specified"));
+  }
+
+  @Test
   public void shouldFailWhenSenderIsNotVerified() {
     postSesConfiguration(sesConfiguration());
     postDeliveryChannel("SES");
@@ -214,6 +246,24 @@ public class SesSendingEmailTest extends AbstractAPITest {
     assertEquals(DELIVERED, getStoredEmail(smtpEmail.getNotificationId()).getStatus());
     assertThat(getEnvelopeReceiversOnWiserServer(), hasSize(1));
     findMessageOnWiserServerByFromAddress(smtpEmail.getFrom());
+  }
+
+  @Test
+  public void shouldFallBackToSmtpWhenDeliveryChannelSettingIsDeleted() {
+    postSesConfiguration(sesConfiguration());
+    String channelSettingId = postDeliveryChannel("SES");
+    post(REST_PATH_MAIL_SETTINGS, buildWiserEmailSettings().encodePrettily())
+      .then().statusCode(HttpStatus.SC_CREATED);
+
+    delete(REST_PATH_MAIL_SETTINGS + "/" + channelSettingId)
+      .then().statusCode(HttpStatus.SC_NO_CONTENT);
+
+    var email = buildEmail(String.format(ADDRESS_TEMPLATE, RandomStringUtils.insecure().nextAlphabetic(7)))
+      .withTo(String.format(ADDRESS_TEMPLATE, RandomStringUtils.insecure().nextAlphabetic(5)));
+    sendEmail(email).then().statusCode(HttpStatus.SC_OK);
+
+    assertEquals(DELIVERED, getStoredEmail(email.getNotificationId()).getStatus());
+    assertThat(getEnvelopeReceiversOnWiserServer(), hasSize(1));
   }
 
   private static JsonObject sesConfiguration() {

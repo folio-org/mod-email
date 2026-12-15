@@ -9,10 +9,10 @@ import java.util.Map;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.folio.domain.ChannelConfiguration;
+import org.folio.domain.EmailConfiguration;
 import org.folio.exceptions.ConfigurationException;
 import org.folio.exceptions.EmailConfigurationNotFoundException;
 import org.folio.rest.jaxrs.model.DeliveryChannel;
-import org.folio.rest.jaxrs.model.SesConfiguration;
 import org.folio.rest.persist.PostgresClient;
 
 /**
@@ -68,13 +68,13 @@ public class EmailConfigurationProvider {
     return switch (channel) {
       case SMTP -> smtpConfigurationProvider.lookup(okapiHeaders)
         .map(config -> new ChannelConfiguration(channel, config));
-      case SES -> postgresClient.withConn(mailSettingsService::getSesConfigSetting)
+      case SES -> postgresClient.withConn(conn -> mailSettingsService.getConfigSetting(conn, channel))
         .recover(EmailConfigurationProvider::mapSesNotFound)
         .map(config -> new ChannelConfiguration(channel, config));
     };
   }
 
-  private static Future<SesConfiguration> mapSesNotFound(Throwable t) {
+  private static Future<EmailConfiguration> mapSesNotFound(Throwable t) {
     if (t instanceof EmailConfigurationNotFoundException) {
       log.warn("lookup:: {}", SES_CONFIGURATION_NOT_FOUND);
       return failedFuture(new ConfigurationException(SES_CONFIGURATION_NOT_FOUND));

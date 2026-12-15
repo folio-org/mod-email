@@ -92,6 +92,22 @@ public class SesMailSenderTest {
   }
 
   @Test
+  public void encode_htmlBody_isEncodedAsHtml() throws Exception {
+    var message = new MailMessage()
+      .setFrom(FROM)
+      .setTo(List.of("to@folio.org"))
+      .setSubject("html")
+      .setHtml("<b>hello</b>");
+
+    var raw = SesMailSender.encode(message);
+
+    var mime = new MimeMessage(Session.getInstance(new Properties()),
+      new java.io.ByteArrayInputStream(raw.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+    assertTrue(mime.getContentType().toLowerCase().startsWith("text/html"));
+    assertTrue(mime.getContent().toString().contains("<b>hello</b>"));
+  }
+
+  @Test
   public void buildRequest_setsFromDestinationAndRaw() {
     var message = message().setBcc(List.of("bcc@folio.org"));
 
@@ -106,6 +122,32 @@ public class SesMailSenderTest {
     var withSet = SesMailSender.buildRequest(message, "RAW-MIME",
       new SesConfiguration().withConfigurationSetName("my-set"));
     assertEquals("my-set", withSet.configurationSetName());
+  }
+
+  @Test
+  public void buildRequest_includesCcRecipients() {
+    var message = message().setCc(List.of("cc1@folio.org", "cc2@folio.org"));
+
+    var request = SesMailSender.buildRequest(message, "RAW", new SesConfiguration());
+
+    assertEquals(List.of("cc1@folio.org", "cc2@folio.org"), request.destination().ccAddresses());
+  }
+
+  @Test
+  public void buildRequest_withoutOptionalRecipients_hasNoCcOrBcc() {
+    var request = SesMailSender.buildRequest(message(), "RAW", new SesConfiguration());
+
+    assertEquals(List.of("to@folio.org"), request.destination().toAddresses());
+    assertTrue(request.destination().ccAddresses().isEmpty());
+    assertTrue(request.destination().bccAddresses().isEmpty());
+  }
+
+  @Test
+  public void buildRequest_blankConfigurationSetName_isNotSent() {
+    var request = SesMailSender.buildRequest(message(), "RAW",
+      new SesConfiguration().withConfigurationSetName("  "));
+
+    assertNull(request.configurationSetName());
   }
 
   @Test
@@ -163,6 +205,33 @@ public class SesMailSenderTest {
       .onComplete(context.asyncAssertFailure(t -> {
         assertTrue(t.getMessage(), t.getMessage().contains("Unable to load region"));
         verifyNoInteractions(client);
+      }));
+  }
+
+  @Test
+  public void send_nullFrom_failsBeforeSdkCall(TestContext context) {
+    var message = message().setFrom(null);
+
+    sender.send(TENANT, message, new SesConfiguration())
+      .onComplete(context.asyncAssertFailure(t -> {
+        assertEquals("'from' address is not specified", t.getMessage());
+        verifyNoInteractions(client);
+        verifyNoInteractions(provider);
+      }));
+  }
+
+  @Test
+  public void send_passesConfigurationSetNameToSdk(TestContext context) {
+    var config = new SesConfiguration().withConfigurationSetName("my-set");
+    when(provider.get(TENANT, config)).thenReturn(client);
+    when(client.sendEmail(any(SendEmailRequest.class)))
+      .thenReturn(SendEmailResponse.builder().messageId("m-3").build());
+
+    sender.send(TENANT, message(), config)
+      .onComplete(context.asyncAssertSuccess(id -> {
+        var captor = ArgumentCaptor.forClass(SendEmailRequest.class);
+        verify(client).sendEmail(captor.capture());
+        assertEquals("my-set", captor.getValue().configurationSetName());
       }));
   }
 

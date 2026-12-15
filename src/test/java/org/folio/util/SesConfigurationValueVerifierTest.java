@@ -12,6 +12,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.folio.exceptions.EmailSettingsException;
+import org.folio.rest.jaxrs.model.Parameter;
 import org.junit.Test;
 
 public class SesConfigurationValueVerifierTest {
@@ -124,6 +125,60 @@ public class SesConfigurationValueVerifierTest {
     var parameter = exception.getError().getParameters().getFirst();
     assertEquals("value.identities", parameter.getKey());
     assertEquals("duplicate address: a@b.c", parameter.getValue());
+  }
+
+  @Test
+  public void verify_negative_identityWithoutAddress() {
+    var value = new LinkedHashMap<String, Object>();
+    value.put("identities", List.of(Map.of("name", "Only name")));
+
+    var exception = assertThrows(EmailSettingsException.class, () ->
+      SesConfigurationValueVerifier.verify(value));
+
+    assertEquals("Invalid value in setting", exception.getMessage());
+    var parameter = exception.getError().getParameters().getFirst();
+    assertTrue(parameter.getKey().startsWith("value.identities"));
+  }
+
+  @Test
+  public void verify_negative_emailHeaderWithoutValue() {
+    var value = new LinkedHashMap<String, Object>();
+    value.put("emailHeaders", List.of(Map.of("name", "Reply-To")));
+
+    var exception = assertThrows(EmailSettingsException.class, () ->
+      SesConfigurationValueVerifier.verify(value));
+
+    assertEquals("Invalid value in setting", exception.getMessage());
+    var parameter = exception.getError().getParameters().getFirst();
+    assertTrue(parameter.getKey().startsWith("value.emailHeaders"));
+  }
+
+  @Test
+  public void verify_negative_nonNumericExpirationHours() {
+    var value = new LinkedHashMap<String, Object>();
+    value.put("expirationHours", "soon");
+
+    var exception = assertThrows(EmailSettingsException.class, () ->
+      SesConfigurationValueVerifier.verify(value));
+
+    assertTrue(exception.getError().getParameters().isEmpty());
+    assertTrue(exception.getMessage().contains("expirationHours"));
+  }
+
+  @Test
+  public void verify_negative_blankRegionAndDuplicateIdentity_reportsBoth() {
+    var value = new LinkedHashMap<String, Object>();
+    value.put("region", "");
+    value.put("identities", List.of(
+      Map.of("address", "a@b.c", "name", "First"),
+      Map.of("address", "a@b.c", "name", "Second")));
+
+    var exception = assertThrows(EmailSettingsException.class, () ->
+      SesConfigurationValueVerifier.verify(value));
+
+    var keys = exception.getError().getParameters().stream().map(Parameter::getKey).toList();
+    assertTrue(keys.contains("value.region"));
+    assertTrue(keys.contains("value.identities"));
   }
 
   @Test

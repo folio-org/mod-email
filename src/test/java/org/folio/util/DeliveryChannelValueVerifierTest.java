@@ -43,6 +43,21 @@ public class DeliveryChannelValueVerifierTest {
   }
 
   @Test
+  public void verify_negative_lowercaseChannel() {
+    var value = channelValue("ses");
+
+    assertThrows(EmailSettingsException.class, () -> DeliveryChannelValueVerifier.verify(value));
+  }
+
+  @Test
+  public void verify_negative_unknownProperty() {
+    var value = channelValue("SES");
+    value.put("extra", "x");
+
+    assertThrows(EmailSettingsException.class, () -> DeliveryChannelValueVerifier.verify(value));
+  }
+
+  @Test
   public void verify_negative_missingChannel() {
     var exception = assertThrows(EmailSettingsException.class, () ->
       DeliveryChannelValueVerifier.verify(new LinkedHashMap<String, Object>()));

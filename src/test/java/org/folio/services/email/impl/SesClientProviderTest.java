@@ -50,4 +50,46 @@ public class SesClientProviderTest {
     assertSame(other, provider.get("other", config));
     assertNotSame(other, provider.get("diku", config));
   }
+
+  @Test
+  public void get_regionWithWhitespace_isTreatedAsSameRegion() {
+    var first = provider.get("diku", new SesConfiguration().withRegion("eu-central-1"));
+    var second = provider.get("diku", new SesConfiguration().withRegion(" eu-central-1 "));
+
+    assertSame(first, second);
+  }
+
+  @Test
+  public void get_regionRemoved_rebuildsClient() {
+    var first = provider.get("diku", new SesConfiguration().withRegion("eu-central-1"));
+    var second = provider.get("diku", new SesConfiguration().withRegion("eu-central-1"));
+    assertSame(first, second);
+
+    System.setProperty("aws.region", "us-west-2");
+    try {
+      var third = provider.get("diku", new SesConfiguration());
+      assertNotSame(first, third);
+    } finally {
+      System.clearProperty("aws.region");
+    }
+  }
+
+  @Test
+  public void remove_unknownTenant_doesNothing() {
+    provider.remove("never-seen");
+
+    var client = provider.get("diku", new SesConfiguration().withRegion("eu-central-1"));
+    assertSame(client, provider.get("diku", new SesConfiguration().withRegion("eu-central-1")));
+  }
+
+  @Test
+  public void cleanAll_thenGet_buildsNewClient() {
+    var config = new SesConfiguration().withRegion("eu-central-1");
+    var first = provider.get("diku", config);
+
+    provider.cleanAll();
+    var second = provider.get("diku", config);
+
+    assertNotSame(first, second);
+  }
 }

@@ -4,6 +4,7 @@ import static io.vertx.core.Future.failedFuture;
 import static io.vertx.core.Future.succeededFuture;
 import static org.junit.Assert.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -57,11 +58,23 @@ public class EmailConfigurationProviderTest {
       .thenReturn(succeededFuture(DeliveryChannel.Channel.SMTP));
     when(smtpProvider.lookup(HEADERS)).thenReturn(succeededFuture(smtp));
 
-    provider.lookup(HEADERS).onComplete(context.asyncAssertSuccess(result -> {
-      assertEquals(new ChannelConfiguration(DeliveryChannel.Channel.SMTP, smtp), result);
-    }));
+    provider.lookup(HEADERS).onComplete(context.asyncAssertSuccess(
+      result -> assertEquals(new ChannelConfiguration(DeliveryChannel.Channel.SMTP, smtp), result)));
 
     verify(smtpProvider).lookup(HEADERS);
+  }
+
+  @Test
+  public void lookup_smtpLookupFails_isPropagatedUnchanged(TestContext context) {
+    var failure = new ConfigurationException("SMTP is not configured");
+    when(settingsService.getDeliveryChannelSetting(conn))
+      .thenReturn(succeededFuture(DeliveryChannel.Channel.SMTP));
+    when(smtpProvider.lookup(HEADERS)).thenReturn(failedFuture(failure));
+
+    provider.lookup(HEADERS).onComplete(context.asyncAssertFailure(cause ->
+      assertEquals(failure, cause)));
+
+    verify(settingsService, never()).getConfigSetting(any(), any());
   }
 
   @Test
@@ -69,11 +82,10 @@ public class EmailConfigurationProviderTest {
     var ses = new SesConfiguration().withRegion("us-east-1");
     when(settingsService.getDeliveryChannelSetting(conn))
       .thenReturn(succeededFuture(DeliveryChannel.Channel.SES));
-    when(settingsService.getSesConfigSetting(conn)).thenReturn(succeededFuture(ses));
+    when(settingsService.getConfigSetting(conn, DeliveryChannel.Channel.SES)).thenReturn(succeededFuture(ses));
 
-    provider.lookup(HEADERS).onComplete(context.asyncAssertSuccess(result -> {
-      assertEquals(new ChannelConfiguration(DeliveryChannel.Channel.SES, ses), result);
-    }));
+    provider.lookup(HEADERS).onComplete(context.asyncAssertSuccess(
+      result -> assertEquals(new ChannelConfiguration(DeliveryChannel.Channel.SES, ses), result)));
 
     verifyNoInteractions(smtpProvider);
   }
@@ -82,7 +94,7 @@ public class EmailConfigurationProviderTest {
   public void lookup_sesWithoutConfiguration_failsWithPlainConfigurationException(TestContext context) {
     when(settingsService.getDeliveryChannelSetting(conn))
       .thenReturn(succeededFuture(DeliveryChannel.Channel.SES));
-    when(settingsService.getSesConfigSetting(conn))
+    when(settingsService.getConfigSetting(conn, DeliveryChannel.Channel.SES))
       .thenReturn(failedFuture(new EmailConfigurationNotFoundException()));
 
     provider.lookup(HEADERS).onComplete(context.asyncAssertFailure(cause -> {
@@ -99,7 +111,7 @@ public class EmailConfigurationProviderTest {
     var failure = new IllegalStateException("db down");
     when(settingsService.getDeliveryChannelSetting(conn))
       .thenReturn(succeededFuture(DeliveryChannel.Channel.SES));
-    when(settingsService.getSesConfigSetting(conn)).thenReturn(failedFuture(failure));
+    when(settingsService.getConfigSetting(conn, DeliveryChannel.Channel.SES)).thenReturn(failedFuture(failure));
 
     provider.lookup(HEADERS).onComplete(context.asyncAssertFailure(cause ->
       assertEquals(failure, cause)));

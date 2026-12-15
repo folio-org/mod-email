@@ -407,6 +407,49 @@ public class EmailSettingsAPITest extends AbstractAPITest {
   }
 
   @Test
+  public void putById_negative_invalidDeliveryChannel() {
+    var setting = buildEmailSettings("delivery-channel", new JsonObject().put("channel", "SES"));
+    post(REST_PATH_MAIL_SETTINGS, setting.encodePrettily()).then().statusCode(SC_CREATED);
+
+    var invalid = buildEmailSettings("delivery-channel", new JsonObject().put("channel", "PIGEON"));
+
+    put(emailSettingByIdPath(CONFIG_ID), invalid.encodePrettily())
+      .then()
+      .statusCode(SC_UNPROCESSABLE_ENTITY)
+      .contentType(ContentType.JSON);
+  }
+
+  @Test
+  public void putById_negative_invalidSesConfiguration() {
+    var setting = buildEmailSettings("ses-configuration", new JsonObject().put("region", "us-east-1"));
+    post(REST_PATH_MAIL_SETTINGS, setting.encodePrettily()).then().statusCode(SC_CREATED);
+
+    var invalid = buildEmailSettings("ses-configuration", new JsonObject().put("region", " "));
+
+    put(emailSettingByIdPath(CONFIG_ID), invalid.encodePrettily())
+      .then()
+      .statusCode(SC_UNPROCESSABLE_ENTITY)
+      .contentType(ContentType.JSON)
+      .body("errors[0].parameters[0].key", is("value.region"));
+  }
+
+  @Test
+  public void putById_positive_sesConfiguration() {
+    var setting = buildEmailSettings("ses-configuration", new JsonObject().put("region", "us-east-1"));
+    post(REST_PATH_MAIL_SETTINGS, setting.encodePrettily()).then().statusCode(SC_CREATED);
+
+    var updated = buildEmailSettings("ses-configuration", new JsonObject().put("region", "eu-central-1"));
+
+    put(emailSettingByIdPath(CONFIG_ID), updated.encodePrettily())
+      .then()
+      .statusCode(SC_NO_CONTENT);
+    get(emailSettingByIdPath(CONFIG_ID))
+      .then()
+      .statusCode(SC_OK)
+      .body("value.region", is("eu-central-1"));
+  }
+
+  @Test
   public void deleteById_positive() {
     var emailSetting = buildValidEmailSettings();
     post(REST_PATH_MAIL_SETTINGS, emailSetting.encodePrettily())

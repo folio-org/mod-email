@@ -31,22 +31,20 @@ public class MailSettingsService {
   public static final String DELIVERY_CHANNEL_KEY = "delivery-channel";
 
   public Future<SmtpConfiguration> getSmtpConfigSetting(Conn conn) {
-    log.debug("getSmtpConfiguration::");
     return findConfiguration(conn, SMTP_CONFIG_KEY, SmtpConfiguration.class);
   }
 
-  public Future<SesConfiguration> getSesConfigSetting(Conn conn) {
-    log.debug("getSesConfigSetting::");
+  private Future<SesConfiguration> getSesConfigSetting(Conn conn) {
     return findConfiguration(conn, SES_CONFIG_KEY, SesConfiguration.class);
   }
 
-  private <T extends EmailConfiguration> Future<T> findConfiguration(Conn conn, String configKey,
-    Class<T> configType) {
+  private <T extends EmailConfiguration> Future<T> findConfiguration(Conn conn, String key,
+    Class<T> type) {
 
-    log.info("findConfiguration:: configKey={}, configType={}",  configKey, configType.getSimpleName());
+    log.info("findConfiguration:: key={}, type={}",  key, type.getSimpleName());
 
-    return findSettingsByKey(conn, configKey)
-      .map(results -> extractConfiguration(results, configType))
+    return findSettingsByKey(conn, key)
+      .map(results -> extractConfiguration(results, type))
       .onSuccess(c -> log.debug("findConfiguration:: configuration found"))
       .onFailure(e -> log.error("findConfiguration:: failed to find configuration", e));
   }
@@ -87,6 +85,20 @@ public class MailSettingsService {
   }
 
   /**
+   * Reads the configuration setting of the given channel. No SMTP migrations or fallbacks are applied.
+   *
+   * @return the channel configuration, or a failed future with {@link EmailConfigurationNotFoundException}
+   *   when the setting is missing
+   */
+  public Future<EmailConfiguration> getConfigSetting(Conn conn, DeliveryChannel.Channel channel) {
+    log.debug("getConfigSetting:: channel: {}", channel);
+    return switch (channel) {
+      case SMTP -> getSmtpConfigSetting(conn).map(EmailConfiguration.class::cast);
+      case SES -> getSesConfigSetting(conn).map(EmailConfiguration.class::cast);
+    };
+  }
+
+  /**
    * Reads the selected delivery channel and then that channel's configuration. No SMTP migrations
    * or fallbacks are applied.
    *
@@ -95,9 +107,7 @@ public class MailSettingsService {
   public Future<EmailConfiguration> getActiveConfigSetting(Conn conn) {
     log.debug("getActiveConfigSetting::");
     return getDeliveryChannelSetting(conn)
-      .compose(channel -> channel == DeliveryChannel.Channel.SES
-        ? getSesConfigSetting(conn).map(EmailConfiguration.class::cast)
-        : getSmtpConfigSetting(conn).map(EmailConfiguration.class::cast));
+      .compose(channel -> getConfigSetting(conn, channel));
   }
 
   public Future<SmtpConfiguration> createSmtpConfigSetting(Conn conn, SmtpConfiguration config) {
