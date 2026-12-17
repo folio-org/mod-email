@@ -11,6 +11,7 @@
 
 ### Dependencies
 * Add `software.amazon.awssdk:sesv2`, `sts` and `apache5-client` 2.59.0 (AWS SDK for Java v2); `sts` enables web identity (IRSA) and role-assuming credentials
+* Bump `org.testcontainers` from `1.20.3` to `2.0.5` (test scope; artifacts renamed to `testcontainers-junit-jupiter` and `testcontainers-toxiproxy`); fixes `Could not find a valid Docker environment` with Docker 29+
 
 ## v1.20.0 2026-04-16
 
