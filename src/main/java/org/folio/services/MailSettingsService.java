@@ -9,7 +9,6 @@ import java.util.UUID;
 import org.apache.commons.lang3.ObjectUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
-import org.folio.domain.EmailConfiguration;
 import org.folio.exceptions.EmailConfigurationNotFoundException;
 import org.folio.rest.jaxrs.model.DeliveryChannel;
 import org.folio.rest.jaxrs.model.SesConfiguration;
@@ -20,6 +19,7 @@ import org.folio.rest.persist.Criteria.Criteria;
 import org.folio.rest.persist.Criteria.Criterion;
 import org.folio.rest.persist.Criteria.Limit;
 import org.folio.rest.persist.interfaces.Results;
+import org.folio.util.EmailUtils;
 
 import io.vertx.core.Future;
 import io.vertx.core.json.JsonObject;
@@ -34,7 +34,8 @@ public class MailSettingsService {
   public static final String DELIVERY_CHANNEL_KEY = "delivery-channel";
 
   public Future<SmtpConfiguration> getSmtpConfigSetting(Conn conn) {
-    return findSettingOrThrow(conn, SMTP_CONFIG_KEY, SmtpConfiguration.class);
+    return findSettingOrThrow(conn, SMTP_CONFIG_KEY, SmtpConfiguration.class)
+      .compose(EmailUtils::validateSmtpConfiguration);
   }
 
   public Future<SesConfiguration> getSesConfigSetting(Conn conn) {
@@ -44,14 +45,6 @@ public class MailSettingsService {
   public Future<DeliveryChannel.Channel> getDeliveryChannelSetting(Conn conn) {
     return findSetting(conn, DELIVERY_CHANNEL_KEY, DeliveryChannel.class)
       .map(channel -> channel.map(DeliveryChannel::getChannel).orElse(DEFAULT_DELIVERY_CHANNEL));
-  }
-
-  public Future<EmailConfiguration> getSetting(Conn conn, DeliveryChannel.Channel channel) {
-    log.debug("getSetting:: channel: {}", channel);
-    return switch (channel) {
-      case SMTP -> getSmtpConfigSetting(conn).map(EmailConfiguration.class::cast);
-      case SES -> getSesConfigSetting(conn).map(EmailConfiguration.class::cast);
-    };
   }
 
   public Future<SmtpConfiguration> createSmtpConfigSetting(Conn conn, SmtpConfiguration config) {

@@ -66,12 +66,12 @@ public class SesMailSender {
 
   static SendEmailRequest buildRequest(MailMessage message, String rawMime, SesConfiguration config) {
     var destination = Destination.builder()
-      .toAddresses(nullToEmpty(message.getTo()))
-      .ccAddresses(nullToEmpty(message.getCc()))
-      .bccAddresses(nullToEmpty(message.getBcc()))
+      .toAddresses(bareAddresses(message.getTo()))
+      .ccAddresses(bareAddresses(message.getCc()))
+      .bccAddresses(bareAddresses(message.getBcc()))
       .build();
     var request = SendEmailRequest.builder()
-      .fromEmailAddress(message.getFrom())
+      .fromEmailAddress(bareAddress(message.getFrom()))
       .destination(destination)
       .content(EmailContent.builder()
         .raw(RawMessage.builder()
@@ -97,7 +97,21 @@ public class SesMailSender {
     }
   }
 
-  private static List<String> nullToEmpty(List<String> list) {
-    return list == null ? List.of() : list;
+  /**
+   * The SES envelope (From, To, Cc, Bcc) takes bare addresses; display names, which may have been added
+   * by the identity resolution, stay in the MIME headers of the raw message only.
+   */
+  private static List<String> bareAddresses(List<String> addresses) {
+    return addresses == null ? List.of() : addresses.stream().map(SesMailSender::bareAddress).toList();
+  }
+
+  static String bareAddress(String address) {
+    var trimmed = StringUtils.trimToEmpty(address);
+    var start = trimmed.lastIndexOf('<');
+    var end = trimmed.lastIndexOf('>');
+    if (start >= 0 && end > start) {
+      return trimmed.substring(start + 1, end).trim();
+    }
+    return trimmed;
   }
 }

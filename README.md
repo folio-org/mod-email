@@ -178,7 +178,7 @@ and nothing is read from `smtp-configuration` while `SES` is selected.
 |----------------------|:---------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|--------------------------------|
 | region               | false    | AWS region. If absent, the AWS SDK default region resolution is used (see [Region](#region))                                                                                                                        | 'eu-central-1'                 |
 | configurationSetName | false    | SES configuration set passed with every send request                                                                                                                                                               | 'my-configuration-set'         |
-| from                 | false    | Default sender address used when the email request has no 'from' field. Not matched against identities.                                                                                                            | noreply@folio.org              |
+| from                 | false    | Default sender address used when the email request has no 'from' field. It is then resolved against identities like the 'from' of the request.                                                                                                            | noreply@folio.org              |
 | identities           | false    | Same meaning as in the SMTP configuration: when `EmailEntity.from` matches an identity's `address`, that identity (with its optional display name) is applied to the From header; also applied to each `bcc` address. Addresses must be unique. | see example below              |
 | emailHeaders         | false    | Custom email headers added to every message                                                                                                                                                                        | `Reply-To: noreply@folio.org`  |
 | expirationHours      | false    | Messages which are older than expiration hours are considered as expired and get deleted. Default value is 24 hours                                                                                                | 12                             |
@@ -226,6 +226,13 @@ is validated; unknown properties are rejected, and `region`, when present, must 
 * If the request has no `from` and `ses-configuration` has no `from`, the send fails with `'from' address is not specified`.
 * SES errors (for example `Email address is not verified`) are stored in the `message` of the email, which gets status
   `FAILURE`, in the same way as SMTP errors.
+* The envelope (`From`, `To`, `Cc`, `Bcc`) is passed to SES as bare addresses. The display name of a matching identity
+  appears only in the headers of the MIME message.
+* The AWS SDK call is limited to 25 seconds. The whole delivery, including the creation of the SES client (region and
+  credentials resolution) and the encoding of the message, is limited by `MAIL_DELIVERY_SEND_TIMEOUT` (default 30 000 ms).
+  Keep `MAIL_DELIVERY_SEND_TIMEOUT` well above 25 000 ms when SES is used. If it is lower, the event bus can time out and
+  the email is stored as `FAILURE` and retried while SES may still accept the first attempt, which results in a duplicate
+  (see [Duplicate email delivery](#duplicate-email-delivery-on-slow-or-unresponsive-smtp-servers)).
 
 ### AWS credentials
 

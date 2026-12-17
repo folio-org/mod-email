@@ -87,6 +87,24 @@ public class SesSendingEmailTest extends AbstractAPITest {
   }
 
   @Test
+  public void shouldDeliverWhenFromIdentityHasDisplayName() {
+    String from = sender(verifiedDomain);
+    postSesConfiguration(sesConfiguration()
+      .put("identities", List.of(new JsonObject().put("address", from).put("name", "Library Notices"))));
+    postDeliveryChannel("SES");
+
+    var email = buildEmail(from);
+
+    sendEmail(email).then()
+      .statusCode(HttpStatus.SC_OK)
+      .body(is("The message has been delivered to " + SIMULATOR_SUCCESS));
+
+    var stored = getStoredEmail(email.getNotificationId());
+    assertEquals(DELIVERED, stored.getStatus());
+    assertEquals(from, stored.getFrom());
+  }
+
+  @Test
   public void shouldUseDefaultFromOfSesConfiguration() {
     postSesConfiguration(sesConfiguration().put("from", sender(verifiedDomain)));
     postDeliveryChannel("SES");

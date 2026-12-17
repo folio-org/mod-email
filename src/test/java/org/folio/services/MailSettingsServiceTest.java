@@ -13,13 +13,13 @@ import static org.mockito.quality.Strictness.STRICT_STUBS;
 import io.vertx.core.json.JsonObject;
 import io.vertx.ext.unit.TestContext;
 import io.vertx.ext.unit.junit.VertxUnitRunner;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.folio.exceptions.EmailConfigurationNotFoundException;
+import org.folio.exceptions.SmtpConfigurationException;
 import org.folio.rest.jaxrs.model.DeliveryChannel;
-import org.folio.rest.jaxrs.model.SesConfiguration;
 import org.folio.rest.jaxrs.model.Setting;
-import org.folio.rest.jaxrs.model.SmtpConfiguration;
 import org.folio.rest.persist.Conn;
 import org.folio.rest.persist.Criteria.Criterion;
 import org.folio.rest.persist.interfaces.Results;
@@ -105,32 +105,19 @@ public class MailSettingsServiceTest {
   }
 
   @Test
-  public void getSetting_smtp_returnsSmtpConfiguration(TestContext context) {
-    stubSettings(List.of(setting("smtp-configuration", Map.of("host", "smtp.folio.org", "port", 25))));
-
-    service.getSetting(conn, DeliveryChannel.Channel.SMTP)
-      .onComplete(context.asyncAssertSuccess(config -> {
-        assertTrue(config instanceof SmtpConfiguration);
-        assertEquals("smtp.folio.org", ((SmtpConfiguration) config).getHost());
-      }));
-  }
-
-  @Test
-  public void getSetting_ses_returnsSesConfiguration(TestContext context) {
+  public void getSesConfigSetting_returnsSesConfiguration(TestContext context) {
     stubSettings(List.of(setting("ses-configuration", Map.of("region", "eu-central-1"))));
 
-    service.getSetting(conn, DeliveryChannel.Channel.SES)
-      .onComplete(context.asyncAssertSuccess(config -> {
-        assertTrue(config instanceof SesConfiguration);
-        assertEquals("eu-central-1", ((SesConfiguration) config).getRegion());
-      }));
+    service.getSesConfigSetting(conn)
+      .onComplete(context.asyncAssertSuccess(config ->
+        assertEquals("eu-central-1", config.getRegion())));
   }
 
   @Test
-  public void getSetting_ses_usesSesKey(TestContext context) {
+  public void getSesConfigSetting_usesSesKey(TestContext context) {
     stubSettings(List.of(setting("ses-configuration", Map.of())));
 
-    service.getSetting(conn, DeliveryChannel.Channel.SES)
+    service.getSesConfigSetting(conn)
       .onComplete(context.asyncAssertSuccess(config -> {
         var captor = ArgumentCaptor.forClass(Criterion.class);
         verify(conn).get(eq("settings"), eq(Setting.class), captor.capture());
@@ -139,23 +126,77 @@ public class MailSettingsServiceTest {
   }
 
   @Test
-  public void getSetting_smtpMissing_failsWithNotFound(TestContext context) {
+  public void getSmtpConfigSetting_missing_failsWithNotFound(TestContext context) {
     stubSettings(List.of());
 
-    service.getSetting(conn, DeliveryChannel.Channel.SMTP)
+    service.getSmtpConfigSetting(conn)
       .onComplete(context.asyncAssertFailure(cause ->
         assertEquals(EmailConfigurationNotFoundException.class, cause.getClass())));
   }
 
   @Test
-  public void getSetting_sesMissing_failsWithNotFound(TestContext context) {
+  public void getSesConfigSetting_missing_failsWithNotFound(TestContext context) {
     stubSettings(List.of());
 
-    service.getSetting(conn, DeliveryChannel.Channel.SES)
+    service.getSesConfigSetting(conn)
       .onComplete(context.asyncAssertFailure(cause -> {
         assertEquals(EmailConfigurationNotFoundException.class, cause.getClass());
         assertEquals("Email configuration not found", cause.getMessage());
       }));
+  }
+
+  @Test
+  public void getSmtpConfigSetting_blankHost_failsWithSmtpConfigurationException(TestContext context) {
+    stubSettings(List.of(setting("smtp-configuration", validSmtp("host", " "))));
+
+    service.getSmtpConfigSetting(conn)
+      .onComplete(context.asyncAssertFailure(cause ->
+        assertEquals(SmtpConfigurationException.class, cause.getClass())));
+  }
+
+  @Test
+  public void getSmtpConfigSetting_blankUsername_failsWithSmtpConfigurationException(TestContext context) {
+    stubSettings(List.of(setting("smtp-configuration", validSmtp("username", ""))));
+
+    service.getSmtpConfigSetting(conn)
+      .onComplete(context.asyncAssertFailure(cause ->
+        assertEquals(SmtpConfigurationException.class, cause.getClass())));
+  }
+
+  @Test
+  public void getSmtpConfigSetting_blankPassword_failsWithSmtpConfigurationException(TestContext context) {
+    stubSettings(List.of(setting("smtp-configuration", validSmtp("password", " "))));
+
+    service.getSmtpConfigSetting(conn)
+      .onComplete(context.asyncAssertFailure(cause ->
+        assertEquals(SmtpConfigurationException.class, cause.getClass())));
+  }
+
+  @Test
+  public void getSmtpConfigSetting_missingPort_failsWithSmtpConfigurationException(TestContext context) {
+    var value = new HashMap<>(validSmtp("host", "smtp.folio.org"));
+    value.remove("port");
+    stubSettings(List.of(setting("smtp-configuration", value)));
+
+    service.getSmtpConfigSetting(conn)
+      .onComplete(context.asyncAssertFailure(cause ->
+        assertEquals(SmtpConfigurationException.class, cause.getClass())));
+  }
+
+  @Test
+  public void getSmtpConfigSetting_validSetting_isReturned(TestContext context) {
+    stubSettings(List.of(setting("smtp-configuration", validSmtp("host", "smtp.folio.org"))));
+
+    service.getSmtpConfigSetting(conn)
+      .onComplete(context.asyncAssertSuccess(config ->
+        assertEquals("smtp.folio.org", config.getHost())));
+  }
+
+  private static Map<String, Object> validSmtp(String key, Object value) {
+    var map = new HashMap<String, Object>(Map.of(
+      "host", "smtp.folio.org", "port", 25, "username", "user", "password", "secret"));
+    map.put(key, value);
+    return map;
   }
 
   private void stubSettings(List<Setting> settings) {

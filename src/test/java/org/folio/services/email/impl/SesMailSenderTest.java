@@ -113,7 +113,7 @@ public class SesMailSenderTest {
 
     var request = SesMailSender.buildRequest(message, "RAW-MIME", new SesConfiguration());
 
-    assertEquals(FROM, request.fromEmailAddress());
+    assertEquals("library-notices@folio.org", request.fromEmailAddress());
     assertEquals(List.of("to@folio.org"), request.destination().toAddresses());
     assertEquals(List.of("bcc@folio.org"), request.destination().bccAddresses());
     assertEquals("RAW-MIME", request.content().raw().data().asUtf8String());
@@ -151,12 +151,37 @@ public class SesMailSenderTest {
   }
 
   @Test
-  public void buildRequest_bccKeepsIdentityDisplayName() {
-    var message = message().setBcc(List.of(FROM));
+  public void buildRequest_envelopeUsesBareAddresses() {
+    var message = message()
+      .setTo(List.of("\"Reader, Jane\" <to@folio.org>", "plain@folio.org"))
+      .setCc(List.of("\"Cc Person\" <cc@folio.org>"))
+      .setBcc(List.of(FROM));
 
     var request = SesMailSender.buildRequest(message, "RAW", new SesConfiguration());
 
-    assertEquals(List.of(FROM), request.destination().bccAddresses());
+    assertEquals("library-notices@folio.org", request.fromEmailAddress());
+    assertEquals(List.of("to@folio.org", "plain@folio.org"), request.destination().toAddresses());
+    assertEquals(List.of("cc@folio.org"), request.destination().ccAddresses());
+    assertEquals(List.of("library-notices@folio.org"), request.destination().bccAddresses());
+  }
+
+  @Test
+  public void buildRequest_displayNameStaysInMimeHeaders() throws Exception {
+    var message = message().setBcc(List.of(FROM));
+
+    var raw = SesMailSender.encode(message);
+
+    var mime = new MimeMessage(Session.getInstance(new Properties()),
+      new java.io.ByteArrayInputStream(raw.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+    assertTrue(mime.getHeader("From")[0].contains("Library Notices"));
+  }
+
+  @Test
+  public void buildRequest_bareAddressWithoutAngleBrackets_isKept() {
+    var request = SesMailSender.buildRequest(message().setFrom("  sender@folio.org "), "RAW",
+      new SesConfiguration());
+
+    assertEquals("sender@folio.org", request.fromEmailAddress());
   }
 
   @Test
