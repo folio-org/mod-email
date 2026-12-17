@@ -120,7 +120,7 @@ SMTP configuration (`GET /email/settings/{id}`) example:
 * `SES` - Amazon Simple Email Service (SES v2 API).
 
 The channel is chosen with the `delivery-channel` setting and takes effect for the next delivery batch; no restart is needed.
-Both channels share the same storage, status, retry and expiration behaviour.
+Both channels share the same storage, status, retry and expiration behaviour. Expired messages are deleted according to `expirationHours` of the configuration of the active channel (default 24 hours when it is not set or the configuration cannot be resolved).
 
 ### Selecting the channel (`delivery-channel`)
 

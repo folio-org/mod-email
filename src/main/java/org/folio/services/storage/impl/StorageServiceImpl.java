@@ -4,6 +4,7 @@ import static org.apache.commons.lang3.ObjectUtils.defaultIfNull;
 import static org.folio.rest.persist.PostgresClient.convertToPsqlStandard;
 import static org.folio.util.EmailUtils.EMAIL_STATISTICS_TABLE_NAME;
 import io.vertx.sqlclient.Tuple;
+import java.util.Map;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -15,13 +16,13 @@ import org.folio.rest.persist.Criteria.Limit;
 import org.folio.rest.persist.Criteria.Offset;
 import org.folio.rest.persist.PostgresClient;
 import org.folio.rest.persist.cql.CQLWrapper;
+import org.folio.services.EmailConfigurationProvider;
 import org.folio.services.MailSettingsService;
 import org.folio.services.storage.StorageService;
 
 import io.vertx.core.Future;
 import io.vertx.core.Vertx;
 import io.vertx.core.json.JsonObject;
-import org.folio.rest.jaxrs.model.SmtpConfiguration;
 
 public class StorageServiceImpl implements StorageService {
 
@@ -78,10 +79,11 @@ public class StorageServiceImpl implements StorageService {
   }
 
   @Override
-  public Future<Void> deleteEmailEntriesByExpirationDateAndStatus(String tenantId, String expirationDate, String status) {
+  public Future<Void> deleteEmailEntriesByExpirationDateAndStatus(String tenantId, String expirationDate,
+    String status, Map<String, String> okapiHeaders) {
     logger.debug("deleteEmailEntriesByExpirationDateAndStatus:: parameters expirationDate: {}, status: {}", expirationDate, status);
     try {
-      return getExpirationHoursFromConfig(tenantId)
+      return getExpirationHoursFromConfig(tenantId, okapiHeaders)
         .compose(expirationHours -> {
           String fullTableName = getFullTableName(EMAIL_STATISTICS_TABLE_NAME, tenantId);
           var pgClient = PostgresClient.getInstance(vertx, tenantId);
@@ -106,16 +108,17 @@ public class StorageServiceImpl implements StorageService {
     }
   }
 
-  private Future<Integer> getExpirationHoursFromConfig(String tenantId) {
-    return PostgresClient.getInstance(vertx, tenantId)
-      .withConn(conn -> new MailSettingsService().getActiveConfigSetting(conn))
-      .otherwise(error -> {
-        logger.warn("getExpirationHoursFromConfig:: configuration not found, using empty placeholder", error);
-        return new SmtpConfiguration();
-      })
-      .map(config -> defaultIfNull(config.getExpirationHours(), DEFAULT_EXPIRATION_HOURS))
+  private Future<Integer> getExpirationHoursFromConfig(String tenantId,
+    Map<String, String> okapiHeaders) {
+
+    var postgresClient = PostgresClient.getInstance(vertx, tenantId);
+    return new EmailConfigurationProvider(vertx, new MailSettingsService(), postgresClient)
+      .lookup(okapiHeaders)
+      .map(channelConfiguration -> defaultIfNull(channelConfiguration.configuration().getExpirationHours(),
+        DEFAULT_EXPIRATION_HOURS))
       .recover(e -> {
-        logger.warn("getExpirationHoursFromConfig:: Failed to get expirationHours from smtp_configuration", e);
+        logger.warn("getExpirationHoursFromConfig:: Failed to get expirationHours from email configuration, "
+          + "using default {}", DEFAULT_EXPIRATION_HOURS, e);
         return Future.succeededFuture(DEFAULT_EXPIRATION_HOURS);
       });
   }

@@ -74,7 +74,7 @@ public class EmailConfigurationProviderTest {
     provider.lookup(HEADERS).onComplete(context.asyncAssertFailure(cause ->
       assertEquals(failure, cause)));
 
-    verify(settingsService, never()).getConfigSetting(any(), any());
+    verify(settingsService, never()).getSesConfigSetting(any());
   }
 
   @Test
@@ -82,7 +82,7 @@ public class EmailConfigurationProviderTest {
     var ses = new SesConfiguration().withRegion("us-east-1");
     when(settingsService.getDeliveryChannelSetting(conn))
       .thenReturn(succeededFuture(DeliveryChannel.Channel.SES));
-    when(settingsService.getConfigSetting(conn, DeliveryChannel.Channel.SES)).thenReturn(succeededFuture(ses));
+    when(settingsService.getSesConfigSetting(conn)).thenReturn(succeededFuture(ses));
 
     provider.lookup(HEADERS).onComplete(context.asyncAssertSuccess(
       result -> assertEquals(new ChannelConfiguration(DeliveryChannel.Channel.SES, ses), result)));
@@ -94,7 +94,7 @@ public class EmailConfigurationProviderTest {
   public void lookup_sesWithoutConfiguration_failsWithPlainConfigurationException(TestContext context) {
     when(settingsService.getDeliveryChannelSetting(conn))
       .thenReturn(succeededFuture(DeliveryChannel.Channel.SES));
-    when(settingsService.getConfigSetting(conn, DeliveryChannel.Channel.SES))
+    when(settingsService.getSesConfigSetting(conn))
       .thenReturn(failedFuture(new EmailConfigurationNotFoundException()));
 
     provider.lookup(HEADERS).onComplete(context.asyncAssertFailure(cause -> {
@@ -111,7 +111,7 @@ public class EmailConfigurationProviderTest {
     var failure = new IllegalStateException("db down");
     when(settingsService.getDeliveryChannelSetting(conn))
       .thenReturn(succeededFuture(DeliveryChannel.Channel.SES));
-    when(settingsService.getConfigSetting(conn, DeliveryChannel.Channel.SES)).thenReturn(failedFuture(failure));
+    when(settingsService.getSesConfigSetting(conn)).thenReturn(failedFuture(failure));
 
     provider.lookup(HEADERS).onComplete(context.asyncAssertFailure(cause ->
       assertEquals(failure, cause)));

@@ -1,6 +1,9 @@
 package org.folio.services;
 
+import java.util.Collection;
+import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 import org.apache.commons.lang3.ObjectUtils;
@@ -31,83 +34,24 @@ public class MailSettingsService {
   public static final String DELIVERY_CHANNEL_KEY = "delivery-channel";
 
   public Future<SmtpConfiguration> getSmtpConfigSetting(Conn conn) {
-    return findConfiguration(conn, SMTP_CONFIG_KEY, SmtpConfiguration.class);
+    return findSettingOrThrow(conn, SMTP_CONFIG_KEY, SmtpConfiguration.class);
   }
 
-  private Future<SesConfiguration> getSesConfigSetting(Conn conn) {
-    return findConfiguration(conn, SES_CONFIG_KEY, SesConfiguration.class);
+  public Future<SesConfiguration> getSesConfigSetting(Conn conn) {
+    return findSettingOrThrow(conn, SES_CONFIG_KEY, SesConfiguration.class);
   }
 
-  private <T extends EmailConfiguration> Future<T> findConfiguration(Conn conn, String key,
-    Class<T> type) {
-
-    log.info("findConfiguration:: key={}, type={}",  key, type.getSimpleName());
-
-    return findSettingsByKey(conn, key)
-      .map(results -> extractConfiguration(results, type))
-      .onSuccess(c -> log.debug("findConfiguration:: configuration found"))
-      .onFailure(e -> log.error("findConfiguration:: failed to find configuration", e));
-  }
-
-  private static <T extends EmailConfiguration> T extractConfiguration(Results<Setting> results,
-    Class<T> configType) {
-
-    return results.getResults()
-      .stream()
-      .findFirst()
-      .map(Setting::getValue)
-      .map(JsonObject::mapFrom)
-      .map(json -> json.mapTo(configType))
-      .orElseThrow(EmailConfigurationNotFoundException::new);
-  }
-
-  /**
-   * Reads the selected delivery channel.
-   *
-   * @return the configured channel, or {@link DeliveryChannel.Channel#SMTP} when the setting is absent
-   */
   public Future<DeliveryChannel.Channel> getDeliveryChannelSetting(Conn conn) {
-    log.debug("getDeliveryChannelSetting::");
-    return findSettingsByKey(conn, DELIVERY_CHANNEL_KEY)
-      .map(MailSettingsService::extractDeliveryChannel)
-      .onSuccess(channel -> log.debug("getDeliveryChannelSetting:: channel: {}", channel))
-      .onFailure(err -> log.debug("getDeliveryChannelSetting:: failed", err));
+    return findSetting(conn, DELIVERY_CHANNEL_KEY, DeliveryChannel.class)
+      .map(channel -> channel.map(DeliveryChannel::getChannel).orElse(DEFAULT_DELIVERY_CHANNEL));
   }
 
-  private static DeliveryChannel.Channel extractDeliveryChannel(Results<Setting> results) {
-    if (results.getResults().isEmpty()) {
-      return DEFAULT_DELIVERY_CHANNEL;
-    }
-
-    return JsonObject.mapFrom(results.getResults().getFirst().getValue())
-      .mapTo(DeliveryChannel.class)
-      .getChannel();
-  }
-
-  /**
-   * Reads the configuration setting of the given channel. No SMTP migrations or fallbacks are applied.
-   *
-   * @return the channel configuration, or a failed future with {@link EmailConfigurationNotFoundException}
-   *   when the setting is missing
-   */
-  public Future<EmailConfiguration> getConfigSetting(Conn conn, DeliveryChannel.Channel channel) {
-    log.debug("getConfigSetting:: channel: {}", channel);
+  public Future<EmailConfiguration> getSetting(Conn conn, DeliveryChannel.Channel channel) {
+    log.debug("getSetting:: channel: {}", channel);
     return switch (channel) {
       case SMTP -> getSmtpConfigSetting(conn).map(EmailConfiguration.class::cast);
       case SES -> getSesConfigSetting(conn).map(EmailConfiguration.class::cast);
     };
-  }
-
-  /**
-   * Reads the selected delivery channel and then that channel's configuration. No SMTP migrations
-   * or fallbacks are applied.
-   *
-   * @return the active channel configuration, or a failed future when the setting is missing
-   */
-  public Future<EmailConfiguration> getActiveConfigSetting(Conn conn) {
-    log.debug("getActiveConfigSetting::");
-    return getDeliveryChannelSetting(conn)
-      .compose(channel -> getConfigSetting(conn, channel));
   }
 
   public Future<SmtpConfiguration> createSmtpConfigSetting(Conn conn, SmtpConfiguration config) {
@@ -128,7 +72,21 @@ public class MailSettingsService {
       .compose(entityId -> getSmtpConfigSetting(conn));
   }
 
-  private static Future<Results<Setting>> findSettingsByKey(Conn conn, String key) {
+  private <T> Future<T> findSettingOrThrow(Conn conn, String key, Class<T> valueType) {
+    return findSetting(conn, key, valueType)
+      .map(setting -> setting.orElseThrow(EmailConfigurationNotFoundException::new));
+  }
+
+  private static <T> Future<Optional<T>> findSetting(Conn conn, String key, Class<T> valueType) {
+    log.debug("findSetting:: key={}, valueType={}", key, valueType.getSimpleName());
+
+    return findSettings(conn, key, 1)
+      .map(settings -> extractFirst(settings, valueType));
+  }
+
+  private static Future<List<Setting>> findSettings(Conn conn, String key, int limit) {
+    log.debug("findSettings:: key={}, limit={}", key, limit);
+
     var searchCriteria = new Criteria()
       .addField("'key'")
       .setOperation("=")
@@ -136,9 +94,19 @@ public class MailSettingsService {
 
     var criterion = new Criterion()
       .addCriterion(searchCriteria)
-      .setLimit(new Limit(1));
+      .setLimit(new Limit(limit));
 
-    return conn.get(SETTINGS_TABLE, Setting.class, criterion);
+    return conn.get(SETTINGS_TABLE, Setting.class, criterion)
+      .map(Results::getResults)
+      .onSuccess(settings -> log.info("findSettings:: settings found: {}", settings.size()))
+      .onFailure(t -> log.error("findSettings:: failed to find settings", t));
+  }
+
+  private static <T> Optional<T> extractFirst(Collection<Setting> settings, Class<T> valueType) {
+    return settings.stream().findFirst()
+      .map(Setting::getValue)
+      .map(JsonObject::mapFrom)
+      .map(json -> json.mapTo(valueType));
   }
 
 }

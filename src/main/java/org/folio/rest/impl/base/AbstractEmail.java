@@ -198,10 +198,13 @@ public abstract class AbstractEmail {
         result::getTotalRecords));
   }
 
-  protected Future<Void> deleteEmailsByExpirationDate(String expirationDate, String emailStatus) {
+  protected Future<Void> deleteEmailsByExpirationDate(String expirationDate, String emailStatus,
+    Map<String, String> okapiHeaders) {
+
     log.debug("deleteEmailsByExpirationDate:: parameters expirationDate: {}, emailStatus: {}", expirationDate, emailStatus);
 
-    return storageService.deleteEmailEntriesByExpirationDateAndStatus(tenantId, expirationDate, emailStatus)
+    return storageService.deleteEmailEntriesByExpirationDateAndStatus(tenantId, expirationDate, emailStatus,
+      okapiHeaders)
       .onSuccess(r -> log.info("deleteEmailsByExpirationDate:: Successfully deleted emails with expiration date {}", expirationDate))
       .onFailure(t -> log.warn("deleteEmailsByExpirationDate:: Failed to delete emails with expiration date {}", expirationDate, t))
       .mapEmpty();

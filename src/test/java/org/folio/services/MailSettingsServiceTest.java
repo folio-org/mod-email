@@ -105,10 +105,10 @@ public class MailSettingsServiceTest {
   }
 
   @Test
-  public void getConfigSetting_smtp_returnsSmtpConfiguration(TestContext context) {
+  public void getSetting_smtp_returnsSmtpConfiguration(TestContext context) {
     stubSettings(List.of(setting("smtp-configuration", Map.of("host", "smtp.folio.org", "port", 25))));
 
-    service.getConfigSetting(conn, DeliveryChannel.Channel.SMTP)
+    service.getSetting(conn, DeliveryChannel.Channel.SMTP)
       .onComplete(context.asyncAssertSuccess(config -> {
         assertTrue(config instanceof SmtpConfiguration);
         assertEquals("smtp.folio.org", ((SmtpConfiguration) config).getHost());
@@ -116,10 +116,10 @@ public class MailSettingsServiceTest {
   }
 
   @Test
-  public void getConfigSetting_ses_returnsSesConfiguration(TestContext context) {
+  public void getSetting_ses_returnsSesConfiguration(TestContext context) {
     stubSettings(List.of(setting("ses-configuration", Map.of("region", "eu-central-1"))));
 
-    service.getConfigSetting(conn, DeliveryChannel.Channel.SES)
+    service.getSetting(conn, DeliveryChannel.Channel.SES)
       .onComplete(context.asyncAssertSuccess(config -> {
         assertTrue(config instanceof SesConfiguration);
         assertEquals("eu-central-1", ((SesConfiguration) config).getRegion());
@@ -127,10 +127,10 @@ public class MailSettingsServiceTest {
   }
 
   @Test
-  public void getConfigSetting_ses_usesSesKey(TestContext context) {
+  public void getSetting_ses_usesSesKey(TestContext context) {
     stubSettings(List.of(setting("ses-configuration", Map.of())));
 
-    service.getConfigSetting(conn, DeliveryChannel.Channel.SES)
+    service.getSetting(conn, DeliveryChannel.Channel.SES)
       .onComplete(context.asyncAssertSuccess(config -> {
         var captor = ArgumentCaptor.forClass(Criterion.class);
         verify(conn).get(eq("settings"), eq(Setting.class), captor.capture());
@@ -139,64 +139,23 @@ public class MailSettingsServiceTest {
   }
 
   @Test
-  public void getConfigSetting_smtpMissing_failsWithNotFound(TestContext context) {
+  public void getSetting_smtpMissing_failsWithNotFound(TestContext context) {
     stubSettings(List.of());
 
-    service.getConfigSetting(conn, DeliveryChannel.Channel.SMTP)
+    service.getSetting(conn, DeliveryChannel.Channel.SMTP)
       .onComplete(context.asyncAssertFailure(cause ->
         assertEquals(EmailConfigurationNotFoundException.class, cause.getClass())));
   }
 
   @Test
-  public void getConfigSetting_sesMissing_failsWithNotFound(TestContext context) {
+  public void getSetting_sesMissing_failsWithNotFound(TestContext context) {
     stubSettings(List.of());
 
-    service.getConfigSetting(conn, DeliveryChannel.Channel.SES)
+    service.getSetting(conn, DeliveryChannel.Channel.SES)
       .onComplete(context.asyncAssertFailure(cause -> {
         assertEquals(EmailConfigurationNotFoundException.class, cause.getClass());
         assertEquals("Email configuration not found", cause.getMessage());
       }));
-  }
-
-  @Test
-  public void getActiveConfigSetting_noChannelSetting_readsSmtpConfiguration(TestContext context) {
-    when(conn.get(eq("settings"), eq(Setting.class), any(Criterion.class)))
-      .thenReturn(succeededFuture(results(List.of())))
-      .thenReturn(succeededFuture(results(
-        List.of(setting("smtp-configuration", Map.of("host", "smtp.folio.org"))))));
-
-    service.getActiveConfigSetting(conn)
-      .onComplete(context.asyncAssertSuccess(config -> {
-        assertTrue(config instanceof SmtpConfiguration);
-        assertEquals("smtp.folio.org", ((SmtpConfiguration) config).getHost());
-      }));
-  }
-
-  @Test
-  public void getActiveConfigSetting_ses_readsSesConfiguration(TestContext context) {
-    when(conn.get(eq("settings"), eq(Setting.class), any(Criterion.class)))
-      .thenReturn(succeededFuture(results(
-        List.of(setting("delivery-channel", Map.of("channel", "SES"))))))
-      .thenReturn(succeededFuture(results(
-        List.of(setting("ses-configuration", Map.of("region", "us-west-2"))))));
-
-    service.getActiveConfigSetting(conn)
-      .onComplete(context.asyncAssertSuccess(config -> {
-        assertTrue(config instanceof SesConfiguration);
-        assertEquals("us-west-2", ((SesConfiguration) config).getRegion());
-      }));
-  }
-
-  @Test
-  public void getActiveConfigSetting_sesSelectedWithoutConfiguration_failsWithNotFound(TestContext context) {
-    when(conn.get(eq("settings"), eq(Setting.class), any(Criterion.class)))
-      .thenReturn(succeededFuture(results(
-        List.of(setting("delivery-channel", Map.of("channel", "SES"))))))
-      .thenReturn(succeededFuture(results(List.of())));
-
-    service.getActiveConfigSetting(conn)
-      .onComplete(context.asyncAssertFailure(cause ->
-        assertEquals(EmailConfigurationNotFoundException.class, cause.getClass())));
   }
 
   private void stubSettings(List<Setting> settings) {

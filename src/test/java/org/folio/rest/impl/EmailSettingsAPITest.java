@@ -9,6 +9,7 @@ import static org.apache.http.HttpStatus.SC_UNPROCESSABLE_ENTITY;
 import static org.folio.matchers.JsonMatchers.matchesJson;
 import static org.folio.util.StubUtils.buildIncorrectWiserSmtpConfiguration;
 import static org.folio.util.StubUtils.buildSmtpConfiguration;
+import static org.folio.util.StubUtils.initModConfigStub;
 import static org.folio.rest.jaxrs.model.EmailEntity.Status.DELIVERED;
 import static org.folio.util.EmailUtils.EMAIL_STATISTICS_TABLE_NAME;
 import static org.hamcrest.Matchers.is;
@@ -25,6 +26,7 @@ import java.util.Date;
 import java.util.List;
 import java.util.UUID;
 import org.folio.rest.impl.base.AbstractAPITest;
+import org.folio.rest.jaxrs.model.Configurations;
 import org.folio.rest.jaxrs.model.EmailEntity;
 import org.jetbrains.annotations.NotNull;
 import org.junit.Test;
@@ -484,44 +486,89 @@ public class EmailSettingsAPITest extends AbstractAPITest {
   }
 
   @Test
-  public void deleteExpiredMessages_usesExpirationHoursOfSesConfiguration() {
-    post(REST_PATH_MAIL_SETTINGS, buildEmailSettings("delivery-channel",
-      new JsonObject().put("channel", "SES"), UUID.randomUUID().toString()).encodePrettily())
-      .then().statusCode(SC_CREATED);
-    post(REST_PATH_MAIL_SETTINGS, buildEmailSettings("ses-configuration",
-      new JsonObject().put("expirationHours", 1), UUID.randomUUID().toString()).encodePrettily())
-      .then().statusCode(SC_CREATED);
+  public void deleteExpiredMessages_sesSelected_usesExpirationHoursOfSesConfiguration() {
+    selectChannel("SES");
+    storeSetting("ses-configuration", new JsonObject().put("region", "us-west-2").put("expirationHours", 1));
+    // the SMTP value must be ignored while SES is the active channel
+    storeSetting("smtp-configuration", buildSmtpConfiguration().put("expirationHours", 100));
 
     var oldEmail = storeDeliveredEmail(Instant.now().minus(Duration.ofHours(2)));
     var freshEmail = storeDeliveredEmail(Instant.now().minus(Duration.ofMinutes(5)));
 
-    deleteEmailByDateAndStatus("", "")
-      .then()
-      .statusCode(SC_NO_CONTENT);
+    deleteExpiredMessages();
 
-    var remaining = convertEntriesToJson(getEmails(DELIVERED).then().statusCode(SC_OK)
-      .extract().response()).getEmailEntity();
-    assertEquals(1, remaining.size());
-    assertEquals(freshEmail.getId(), remaining.getFirst().getId());
-    assertTrue(remaining.stream().noneMatch(e -> e.getId().equals(oldEmail.getId())));
+    assertRemainingDeliveredEmails(freshEmail, oldEmail);
   }
 
   @Test
-  public void deleteExpiredMessages_sesSelectedWithoutConfiguration_usesDefaultExpiration() {
-    post(REST_PATH_MAIL_SETTINGS, buildEmailSettings("delivery-channel",
-      new JsonObject().put("channel", "SES"), UUID.randomUUID().toString()).encodePrettily())
-      .then().statusCode(SC_CREATED);
+  public void deleteExpiredMessages_smtpSelected_usesExpirationHoursOfSmtpConfiguration() {
+    selectChannel("SMTP");
+    storeSetting("smtp-configuration", buildSmtpConfiguration().put("expirationHours", 1));
+    // the SES value must be ignored while SMTP is the active channel
+    storeSetting("ses-configuration", new JsonObject().put("region", "us-west-2").put("expirationHours", 100));
+
+    var oldEmail = storeDeliveredEmail(Instant.now().minus(Duration.ofHours(2)));
+    var freshEmail = storeDeliveredEmail(Instant.now().minus(Duration.ofMinutes(5)));
+
+    deleteExpiredMessages();
+
+    assertRemainingDeliveredEmails(freshEmail, oldEmail);
+  }
+
+  @Test
+  public void deleteExpiredMessages_sesSelectedWithoutSesConfiguration_usesDefaultExpiration() {
+    selectChannel("SES");
+    // the SMTP value must not be used as a fallback
+    storeSetting("smtp-configuration", buildSmtpConfiguration().put("expirationHours", 1));
 
     var email = storeDeliveredEmail(Instant.now().minus(Duration.ofHours(2)));
 
+    deleteExpiredMessages();
+
+    var remaining = getDeliveredEmails();
+    assertEquals(1, remaining.size());
+    assertEquals(email.getId(), remaining.getFirst().getId());
+  }
+
+  @Test
+  public void deleteExpiredMessages_noConfigurationAtAll_usesDefaultExpiration() {
+    // no local smtp-configuration: the lookup also tries to migrate it from mod-configuration
+    initModConfigStub(userMockServer.port(), new Configurations().withTotalRecords(0));
+
+    var email = storeDeliveredEmail(Instant.now().minus(Duration.ofHours(2)));
+
+    deleteExpiredMessages();
+
+    var remaining = getDeliveredEmails();
+    assertEquals(1, remaining.size());
+    assertEquals(email.getId(), remaining.getFirst().getId());
+  }
+
+  private void selectChannel(String channel) {
+    storeSetting("delivery-channel", new JsonObject().put("channel", channel));
+  }
+
+  private void storeSetting(String key, JsonObject value) {
+    post(REST_PATH_MAIL_SETTINGS, buildEmailSettings(key, value, UUID.randomUUID().toString()).encodePrettily())
+      .then().statusCode(SC_CREATED);
+  }
+
+  private void deleteExpiredMessages() {
     deleteEmailByDateAndStatus("", "")
       .then()
       .statusCode(SC_NO_CONTENT);
+  }
 
-    var remaining = convertEntriesToJson(getEmails(DELIVERED).then().statusCode(SC_OK)
+  private List<EmailEntity> getDeliveredEmails() {
+    return convertEntriesToJson(getEmails(DELIVERED).then().statusCode(SC_OK)
       .extract().response()).getEmailEntity();
+  }
+
+  private void assertRemainingDeliveredEmails(EmailEntity expectedKept, EmailEntity expectedDeleted) {
+    var remaining = getDeliveredEmails();
     assertEquals(1, remaining.size());
-    assertEquals(email.getId(), remaining.getFirst().getId());
+    assertEquals(expectedKept.getId(), remaining.getFirst().getId());
+    assertTrue(remaining.stream().noneMatch(e -> e.getId().equals(expectedDeleted.getId())));
   }
 
   private EmailEntity storeDeliveredEmail(Instant date) {

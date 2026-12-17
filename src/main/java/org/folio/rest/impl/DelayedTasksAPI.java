@@ -45,7 +45,7 @@ public class DelayedTasksAPI extends AbstractEmail implements DelayedTask {
     succeededFuture()
       .compose(v -> checkExpirationDate(expirationDate))
       .compose(v -> determinateEmailStatus(status))
-      .compose(emailStatus -> deleteEmailsByExpirationDate(expirationDate, emailStatus))
+      .compose(emailStatus -> deleteEmailsByExpirationDate(expirationDate, emailStatus, headers))
       .map(v -> DeleteDelayedTaskExpiredMessagesResponse.respond204())
       .map(Response.class::cast)
       .otherwise(this::mapExceptionToResponse)
