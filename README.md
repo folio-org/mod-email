@@ -13,10 +13,13 @@ Version 2.0. See the file "[LICENSE](LICENSE)" for more information.
 
 ## Configuration
 
-For email delivery `mod-email` relies on the external SMTP server,
-configuration for which is stored by `mod-email` in its own database using local settings API with
+For email delivery `mod-email` uses either an external SMTP server (default) or Amazon SES. The channel is
+selected per tenant, see [Delivery channels](#delivery-channels); to send through SES follow
+[Enabling SES](#enabling-ses).
+
+The configuration of both channels is stored by `mod-email` in its own database using local settings API with
 interface: `email.settings`. The module provides CRUD API for managing it.
-Order of settings retrieval (migration to `mod-email` own settings storage):
+The SMTP configuration is retrieved in the following order (migration to `mod-email` own settings storage):
 
 1. Settings storage with `email.settings` interface (preferred way).
 2. **[deprecated]** SMTP configuration storage with interface: `smtpConfiguration` .
@@ -121,6 +124,26 @@ SMTP configuration (`GET /email/settings/{id}`) example:
 
 The channel is chosen with the `delivery-channel` setting and takes effect for the next delivery batch; no restart is needed.
 Both channels share the same storage, status, retry and expiration behaviour. Expired messages are deleted according to `expirationHours` of the configuration of the active channel (default 24 hours when it is not set or the configuration cannot be resolved).
+
+### Enabling SES
+
+SES is off by default: a tenant without the `delivery-channel` setting keeps using SMTP. To switch a tenant to SES:
+
+1. In AWS, verify the sender identity (address or domain) in SES in the target region, and get production access if the
+   recipients are not verified (see [Sender identities and the SES sandbox](#sender-identities-and-the-ses-sandbox)).
+2. In AWS, make sure the identity used by the `mod-email` pods (an existing IAM role or user) has the SES permissions from
+   [IAM permissions](#iam-permissions); see [AWS credentials](#aws-credentials) for how the module picks up that identity.
+   Nothing needs to be configured in `mod-email` for credentials.
+3. In FOLIO, create the `ses-configuration` setting for the tenant (`POST /email/settings`, see
+   [SES configuration parameters](#ses-configuration-parameters-ses-configuration)). All properties are optional, but
+   either `region` or an SDK default region must be resolvable, and a sender must be known (`from` of the email request or
+   of `ses-configuration`).
+4. In FOLIO, create the `delivery-channel` setting with `{"channel": "SES"}` (`POST /email/settings`, see below).
+   To switch back to SMTP, change it to `{"channel": "SMTP"}` (`PUT /email/settings/{id}`) or delete it.
+
+The calling user needs the `email.settings.item.post` permission to create these settings (`email.settings.item.put` and
+`email.settings.item.delete` to change or remove them; `email.settings.all` grants all of them). No new user permissions
+were introduced for SES.
 
 ### Selecting the channel (`delivery-channel`)
 
