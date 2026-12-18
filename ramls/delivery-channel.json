@@ -1,0 +1,20 @@
+{
+  "$schema": "http://json-schema.org/draft-04/schema#",
+  "description": "Delivery channel used to send emails",
+  "title": "Delivery channel schema",
+  "type": "object",
+  "properties": {
+    "channel": {
+      "description": "Delivery channel",
+      "type": "string",
+      "enum": [
+        "SMTP",
+        "SES"
+      ]
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "channel"
+  ]
+}

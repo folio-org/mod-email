@@ -1,5 +1,7 @@
 package org.folio.services.storage;
 
+import java.util.Map;
+
 import org.folio.services.storage.impl.StorageServiceImpl;
 
 import io.vertx.codegen.annotations.ProxyGen;
@@ -47,6 +49,9 @@ public interface StorageService {
    *
    * @param expirationDate the expiration date of email in format: `yyyy-MM-dd`
    * @param emailStatus    the status of email {@link org.folio.rest.jaxrs.model.EmailEntity.Status}
+   * @param okapiHeaders   Okapi request headers, needed to look up the SMTP configuration
+   *                       (it may be migrated from mod-configuration)
    */
-  Future<Void> deleteEmailEntriesByExpirationDateAndStatus(String tenantId, String expirationDate, String emailStatus);
+  Future<Void> deleteEmailEntriesByExpirationDateAndStatus(String tenantId, String expirationDate,
+    String emailStatus, Map<String, String> okapiHeaders);
 }

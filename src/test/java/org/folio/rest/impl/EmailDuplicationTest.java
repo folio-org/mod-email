@@ -27,11 +27,10 @@ import org.junit.After;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
-import org.junit.ClassRule;
 import org.junit.Test;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.Network;
-import org.testcontainers.containers.ToxiproxyContainer;
+import org.testcontainers.toxiproxy.ToxiproxyContainer;
 
 public class EmailDuplicationTest extends AbstractAPITest {
 
@@ -41,14 +40,13 @@ public class EmailDuplicationTest extends AbstractAPITest {
 
   private static Network network;
 
-  @ClassRule
-  public static GenericContainer<?> mailhog = new GenericContainer<>("mailhog/mailhog:latest")
+  // Testcontainers 2.x containers no longer implement the JUnit 4 TestRule, so the lifecycle is managed manually
+  private static final GenericContainer<?> mailhog = new GenericContainer<>("mailhog/mailhog:latest")
     .withExposedPorts(1025, 8025)  // 1025=SMTP, 8025=HTTP API
     .withNetwork(Network.SHARED)
     .withNetworkAliases("mailhog");
 
-  @ClassRule
-  public static ToxiproxyContainer toxiproxy = new ToxiproxyContainer(
+  private static final ToxiproxyContainer toxiproxy = new ToxiproxyContainer(
     "ghcr.io/shopify/toxiproxy:2.11.0")
     .withNetwork(Network.SHARED)
     .withNetworkAliases("toxiproxy");
@@ -59,10 +57,14 @@ public class EmailDuplicationTest extends AbstractAPITest {
   @BeforeClass
   public static void setUpSmtp() {
     network = Network.SHARED;
+    mailhog.start();
+    toxiproxy.start();
   }
 
   @AfterClass
   public static void tearDownSmtp() {
+    toxiproxy.stop();
+    mailhog.stop();
     if (network != null) {
       network.close();
     }

@@ -16,12 +16,20 @@ import io.vertx.core.json.JsonObject;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.http.HttpStatus;
 import org.folio.rest.impl.base.AbstractAPITest;
+import org.folio.rest.jaxrs.model.Configurations;
 import org.folio.rest.jaxrs.model.EmailEntity;
+import org.junit.Before;
 import org.junit.Test;
 
 import io.restassured.response.Response;
 
 public class GettingMetricsTest extends AbstractAPITest {
+
+  @Before
+  public void stubEmptyModConfiguration() {
+    // expiration cleanup looks up the SMTP configuration, which may be migrated from mod-configuration
+    initModConfigStub(userMockServer.port(), new Configurations().withTotalRecords(0));
+  }
 
   @Test
   public void testDelayedTaskExpiredEmailWithDateAndDeliveredStatus() {
