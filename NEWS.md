@@ -9,6 +9,11 @@
 * Add optional `bcc` field to `POST /email`, resolved against SMTP `identities` like `from` ([MODEMAIL-129](https://folio-org.atlassian.net/browse/MODEMAIL-129))
 * Change `bcc` field to an array of email addresses ([MODEMAIL-131](https://folio-org.atlassian.net/browse/MODEMAIL-131))
 * Return a summary without SMTP connection settings and credentials from `GET /email/settings` and `GET /smtp-configuration` ([MODEMAIL-135](https://folio-org.atlassian.net/browse/MODEMAIL-135))
+* Add Amazon SES delivery channel (SES v2 API) selectable per tenant through the new `delivery-channel` and `ses-configuration` settings
+
+### Dependencies
+* Add `software.amazon.awssdk:sesv2`, `sts` and `apache5-client` 2.59.0 (AWS SDK for Java v2); `sts` enables web identity (IRSA) and role-assuming credentials
+* Bump `org.testcontainers` from `1.20.3` to `2.0.5` (test scope; artifacts renamed to `testcontainers-junit-jupiter` and `testcontainers-toxiproxy`); fixes `Could not find a valid Docker environment` with Docker 29+
 
 ## v1.20.0 2026-04-16
 

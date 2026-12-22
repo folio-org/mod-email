@@ -47,6 +47,10 @@
           "pathPattern": "/delayedTask/expiredMessages",
           "permissionsRequired": [
             "email.message.delete"
+          ],
+          "modulePermissions": [
+            "configuration.entries.collection.get",
+            "configuration.entries.item.delete"
           ]
         }
       ]
@@ -112,6 +116,10 @@
             "DELETE"
           ],
           "pathPattern": "/delayedTask/expiredMessages",
+          "modulePermissions": [
+            "configuration.entries.collection.get",
+            "configuration.entries.item.delete"
+          ],
           "unit": "minute",
           "delay": "30"
         },

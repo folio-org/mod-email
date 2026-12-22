@@ -1,6 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-04/schema#",
-  "description": "Sender identity: an email address with an optional display name",
+  "description": "Sender identity",
+  "title": "Identity",
   "type": "object",
   "javaType": "org.folio.rest.jaxrs.model.Identity",
   "properties": {

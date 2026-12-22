@@ -3,6 +3,7 @@
   "description": "Configuration of the SMTP server",
   "title": "SMTP configuration schema",
   "type": "object",
+  "javaInterfaces": ["org.folio.domain.EmailConfiguration"],
   "properties": {
     "id": {
       "description":"Unique UUID of the configuration",
@@ -60,7 +61,7 @@
       "type": "string"
     },
     "from": {
-      "description": "Default sender address used when the email request has no 'from' field. Not matched against identities.",
+      "description": "Default sender address used when the email request has no 'from' field. It is then resolved against identities like the 'from' of the request.",
       "type": "string"
     },
     "identities": {
@@ -76,7 +77,7 @@
       "type": "array",
       "id": "emailHeaders",
       "items": {
-        "$ref": "email_header.json"
+        "$ref": "email-header.json"
       }
     },
     "idleTimeout": {
