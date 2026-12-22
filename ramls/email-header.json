@@ -3,6 +3,7 @@
   "description": "Custom email header",
   "title": "EmailHeader",
   "type": "object",
+  "javaType": "org.folio.rest.jaxrs.model.EmailHeader",
   "properties": {
     "name": {
       "description": "Custom header name",
