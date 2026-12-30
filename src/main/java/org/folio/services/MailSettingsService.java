@@ -1,13 +1,17 @@
 package org.folio.services;
 
-import io.vertx.core.Future;
-import io.vertx.core.json.JsonObject;
+import java.util.Collection;
+import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
+
 import org.apache.commons.lang3.ObjectUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
-import org.folio.exceptions.SmtpConfigurationNotFoundException;
+import org.folio.exceptions.EmailConfigurationNotFoundException;
+import org.folio.rest.jaxrs.model.DeliveryChannel;
+import org.folio.rest.jaxrs.model.SesConfiguration;
 import org.folio.rest.jaxrs.model.Setting;
 import org.folio.rest.jaxrs.model.SmtpConfiguration;
 import org.folio.rest.persist.Conn;
@@ -17,27 +21,30 @@ import org.folio.rest.persist.Criteria.Limit;
 import org.folio.rest.persist.interfaces.Results;
 import org.folio.util.EmailUtils;
 
-import static io.vertx.core.Future.failedFuture;
-import static io.vertx.core.Future.succeededFuture;
+import io.vertx.core.Future;
+import io.vertx.core.json.JsonObject;
+
 public class MailSettingsService {
 
   private static final Logger log = LogManager.getLogger(MailSettingsService.class);
+  private static final DeliveryChannel.Channel DEFAULT_DELIVERY_CHANNEL = DeliveryChannel.Channel.SMTP;
   public static final String SETTINGS_TABLE = "settings";
   public static final String SMTP_CONFIG_KEY = "smtp-configuration";
+  public static final String SES_CONFIG_KEY = "ses-configuration";
+  public static final String DELIVERY_CHANNEL_KEY = "delivery-channel";
 
   public Future<SmtpConfiguration> getSmtpConfigSetting(Conn conn) {
-    log.debug("getSmtpConfiguration::");
-    var searchCriteria = new Criteria().addField("'key'").setOperation("=").setVal(SMTP_CONFIG_KEY);
-    var criterion = new Criterion().addCriterion(searchCriteria).setLimit(new Limit(1));
+    return findSettingOrThrow(conn, SMTP_CONFIG_KEY, SmtpConfiguration.class)
+      .compose(EmailUtils::validateSmtpConfiguration);
+  }
 
-    return conn
-      .get(SETTINGS_TABLE, Setting.class, criterion)
-      .compose(this::getFirstExceptionally)
-      .map(Setting::getValue)
-      .map(settingValue -> JsonObject.mapFrom(settingValue).mapTo(SmtpConfiguration.class))
-      .compose(EmailUtils::validateSmtpConfiguration)
-      .onSuccess(config -> log.debug("getSmtpConfiguration:: found entity"))
-      .onFailure(err -> log.debug("getSmtpConfiguration:: failed", err));
+  public Future<SesConfiguration> getSesConfigSetting(Conn conn) {
+    return findSettingOrThrow(conn, SES_CONFIG_KEY, SesConfiguration.class);
+  }
+
+  public Future<DeliveryChannel.Channel> getDeliveryChannelSetting(Conn conn) {
+    return findSetting(conn, DELIVERY_CHANNEL_KEY, DeliveryChannel.class)
+      .map(channel -> channel.map(DeliveryChannel::getChannel).orElse(DEFAULT_DELIVERY_CHANNEL));
   }
 
   public Future<SmtpConfiguration> createSmtpConfigSetting(Conn conn, SmtpConfiguration config) {
@@ -58,9 +65,41 @@ public class MailSettingsService {
       .compose(entityId -> getSmtpConfigSetting(conn));
   }
 
-  private Future<Setting> getFirstExceptionally(Results<Setting> results) {
-    return results.getResults().isEmpty()
-      ? failedFuture(new SmtpConfigurationNotFoundException())
-      : succeededFuture(results.getResults().getFirst());
+  private <T> Future<T> findSettingOrThrow(Conn conn, String key, Class<T> valueType) {
+    return findSetting(conn, key, valueType)
+      .map(setting -> setting.orElseThrow(EmailConfigurationNotFoundException::new));
   }
+
+  private static <T> Future<Optional<T>> findSetting(Conn conn, String key, Class<T> valueType) {
+    log.debug("findSetting:: key={}, valueType={}", key, valueType.getSimpleName());
+
+    return findSettings(conn, key, 1)
+      .map(settings -> extractFirst(settings, valueType));
+  }
+
+  private static Future<List<Setting>> findSettings(Conn conn, String key, int limit) {
+    log.debug("findSettings:: key={}, limit={}", key, limit);
+
+    var searchCriteria = new Criteria()
+      .addField("'key'")
+      .setOperation("=")
+      .setVal(key);
+
+    var criterion = new Criterion()
+      .addCriterion(searchCriteria)
+      .setLimit(new Limit(limit));
+
+    return conn.get(SETTINGS_TABLE, Setting.class, criterion)
+      .map(Results::getResults)
+      .onSuccess(settings -> log.info("findSettings:: settings found: {}", settings.size()))
+      .onFailure(t -> log.error("findSettings:: failed to find settings", t));
+  }
+
+  private static <T> Optional<T> extractFirst(Collection<Setting> settings, Class<T> valueType) {
+    return settings.stream().findFirst()
+      .map(Setting::getValue)
+      .map(JsonObject::mapFrom)
+      .map(json -> json.mapTo(valueType));
+  }
+
 }

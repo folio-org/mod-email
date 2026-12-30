@@ -1,0 +1,21 @@
+{
+  "$schema": "http://json-schema.org/draft-04/schema#",
+  "description": "Custom email header",
+  "title": "EmailHeader",
+  "type": "object",
+  "properties": {
+    "name": {
+      "description": "Custom header name",
+      "type": "string"
+    },
+    "value": {
+      "description": "Custom header value",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "name",
+    "value"
+  ]
+}
