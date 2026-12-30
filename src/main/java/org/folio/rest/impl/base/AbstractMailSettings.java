@@ -6,6 +6,8 @@ import static javax.ws.rs.core.MediaType.APPLICATION_JSON;
 import static javax.ws.rs.core.Response.Status.INTERNAL_SERVER_ERROR;
 import static javax.ws.rs.core.Response.Status.NOT_FOUND;
 import static org.folio.rest.jaxrs.resource.EmailSettings.PutEmailSettingsByIdResponse.respond204;
+import static org.folio.services.MailSettingsService.DELIVERY_CHANNEL_KEY;
+import static org.folio.services.MailSettingsService.SES_CONFIG_KEY;
 import static org.folio.services.MailSettingsService.SETTINGS_TABLE;
 import static org.folio.services.MailSettingsService.SMTP_CONFIG_KEY;
 
@@ -14,6 +16,7 @@ import io.vertx.core.Future;
 import io.vertx.core.json.JsonObject;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 import java.util.function.Consumer;
 import javax.ws.rs.core.Response;
 import org.apache.logging.log4j.LogManager;
@@ -29,14 +32,19 @@ import org.folio.rest.jaxrs.resource.EmailSettings.GetEmailSettingsResponse;
 import org.folio.rest.jaxrs.resource.EmailSettings.PostEmailSettingsResponse;
 import org.folio.rest.persist.Conn;
 import org.folio.rest.persist.PgUtil;
+import org.folio.util.DeliveryChannelValueVerifier;
+import org.folio.util.SesConfigurationValueVerifier;
 import org.folio.util.SmtpConfigurationValueVerifier;
 
 public abstract class AbstractMailSettings {
 
   private static final Logger log = LogManager.getLogger(AbstractMailSettings.class);
-  private static final Map<String, Consumer<Object>> MAIL_SETTINGS_VERIFIERS = Map.of(
-    SMTP_CONFIG_KEY, SmtpConfigurationValueVerifier::verify
-  );
+  // sorted map keeps the key listing in the "invalid key" error message deterministic
+  private static final Map<String, Consumer<Object>> MAIL_SETTINGS_VERIFIERS = new TreeMap<>(Map.of(
+    SMTP_CONFIG_KEY, SmtpConfigurationValueVerifier::verify,
+    SES_CONFIG_KEY, SesConfigurationValueVerifier::verify,
+    DELIVERY_CHANNEL_KEY, DeliveryChannelValueVerifier::verify
+  ));
 
   protected AbstractMailSettings() {
     // empty constructor

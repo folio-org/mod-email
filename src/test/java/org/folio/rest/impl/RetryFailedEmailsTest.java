@@ -32,7 +32,7 @@ import org.folio.rest.jaxrs.model.EmailEntity.Status;
 import org.folio.rest.jaxrs.model.EmailEntries;
 import org.folio.util.ClockUtil;
 import org.junit.Test;
-import org.testcontainers.shaded.org.awaitility.Awaitility;
+import org.awaitility.Awaitility;
 
 import io.restassured.response.Response;
 

@@ -1,5 +1,7 @@
 package org.folio.services.storage.impl;
 
+import java.util.Map;
+
 import org.folio.services.storage.StorageService;
 import org.junit.Before;
 import org.junit.Test;
@@ -35,14 +37,14 @@ public class StorageServiceImplTest {
 
   @Test
   public void deleteEmailEntriesByExpirationDateAndStatusEmailEntriesShouldFail(TestContext context) {
-    storageService.deleteEmailEntriesByExpirationDateAndStatus(null, null, null)
+    storageService.deleteEmailEntriesByExpirationDateAndStatus(null, null, null, Map.of())
       .onComplete(context.asyncAssertFailure());
   }
 
   @Test
   public void deleteEmailEntriesShouldFailWithInvalidTenant(TestContext context) {
     // setting the tenantId as public to simulate the error
-    storageService.deleteEmailEntriesByExpirationDateAndStatus("public", null, null)
+    storageService.deleteEmailEntriesByExpirationDateAndStatus("public", null, null, Map.of())
       .onComplete(context.asyncAssertFailure());
   }
 }

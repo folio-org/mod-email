@@ -21,9 +21,12 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.folio.rest.jaxrs.model.Attachment;
+import org.folio.domain.ChannelConfiguration;
+import org.folio.domain.EmailConfiguration;
 import org.folio.rest.jaxrs.model.EmailEntity;
 import org.folio.rest.jaxrs.model.EmailHeader;
 import org.folio.rest.jaxrs.model.Identity;
+import org.folio.rest.jaxrs.model.SesConfiguration;
 import org.folio.rest.jaxrs.model.SmtpConfiguration;
 import org.folio.services.email.MailService;
 
@@ -42,27 +45,44 @@ public class MailServiceImpl implements MailService {
   private static final String INCORRECT_ATTACHMENT_DATA = "No data attachment!";
 
   private final MailClientProvider mailClientProvider;
+  private final SesMailSender sesMailSender;
 
   public MailServiceImpl(Vertx vertx) {
-    this.mailClientProvider = new MailClientProvider(vertx);
+    this(vertx, new MailClientProvider(vertx), new SesMailSender(vertx, new SesClientProvider()));
+  }
+
+  MailServiceImpl(Vertx vertx, MailClientProvider mailClientProvider, SesMailSender sesMailSender) {
+    this.mailClientProvider = mailClientProvider;
+    this.sesMailSender = sesMailSender;
   }
 
   @Override
   public Future<JsonObject> sendEmail(String tenantId, JsonObject configJson, JsonObject emailJson) {
-    log.debug("sendEmail:: parameters smtpConfigurationJson: JsonObject, emailJson: JsonObject");
-    var smtpConfiguration = configJson.mapTo(SmtpConfiguration.class);
-    log.debug("sendEmail:: converted SMTP configuration");
+    log.debug("sendEmail:: parameters configJson: JsonObject, emailJson: JsonObject");
 
     try {
+      var channelConfiguration = ChannelConfiguration.fromJson(configJson);
+      log.debug("sendEmail:: delivery channel: {}", channelConfiguration::channel);
+
       EmailEntity emailEntity = emailJson.mapTo(EmailEntity.class);
-      MailMessage mailMessage = getMailMessage(emailEntity, smtpConfiguration);
+      MailMessage mailMessage = getMailMessage(emailEntity, channelConfiguration.configuration());
       long start = currentTimeMillis();
 
-      log.info("sendEmail:: Sending email: attempt {}/{} for tenant {}",
-        emailEntity.getAttemptCount() + 1, RETRY_MAX_ATTEMPTS, tenantId);
+      log.info("sendEmail:: Sending email via {}: attempt {}/{} for tenant {}",
+        channelConfiguration.channel(), emailEntity.getAttemptCount() + 1, RETRY_MAX_ATTEMPTS,
+        tenantId);
 
-      return mailClientProvider.get(tenantId, smtpConfiguration)
-        .compose(mailClient -> mailClient.sendMail(mailMessage))
+      Future<?> result = switch (channelConfiguration.channel()) {
+        case SMTP -> {
+          var smtpConfiguration = (SmtpConfiguration) channelConfiguration.configuration();
+          yield mailClientProvider.get(tenantId, smtpConfiguration)
+            .compose(mailClient -> mailClient.sendMail(mailMessage));
+        }
+        case SES -> sesMailSender.send(tenantId, mailMessage,
+          (SesConfiguration) channelConfiguration.configuration());
+      };
+
+      return result
         .onSuccess(r -> log.info("sendEmail:: Email sent in {} ms", currentTimeMillis() - start))
         .onFailure(t -> log.warn("sendEmail:: Failed to send email: ", t))
         .map(emailJson);
@@ -76,16 +96,16 @@ public class MailServiceImpl implements MailService {
     return mailClientProvider.getConfiguration(tenantId);
   }
 
-  private MailMessage getMailMessage(EmailEntity emailEntity, SmtpConfiguration smtpConfiguration) {
-    log.debug("getMailMessage:: smtpConfiguration present");
+  static MailMessage getMailMessage(EmailEntity emailEntity, EmailConfiguration configuration) {
+    log.debug("getMailMessage:: configuration present");
 
     MailMessage mailMessage = new MailMessage()
-      .setFrom(resolveFrom(emailEntity.getFrom(), smtpConfiguration))
+      .setFrom(resolveFrom(emailEntity.getFrom(), configuration))
       .setTo(getMessageConfig(emailEntity.getTo()))
       .setSubject(getMessageConfig(emailEntity.getHeader()))
       .setAttachment(getMailAttachments(emailEntity.getAttachments()));
 
-    List<String> bcc = resolveBcc(emailEntity.getBcc(), smtpConfiguration);
+    List<String> bcc = resolveBcc(emailEntity.getBcc(), configuration);
     if (!bcc.isEmpty()) {
       mailMessage.setBcc(bcc);
     }
@@ -99,20 +119,20 @@ public class MailServiceImpl implements MailService {
       mailMessage.setText(getMessageConfig(emailEntity.getBody()));
     }
 
-    addHeadersFromConfiguration(mailMessage, smtpConfiguration);
+    addHeadersFromConfiguration(mailMessage, configuration);
 
     log.info("getMailMessage:: result: MailMessage");
     return mailMessage;
   }
 
-  private List<MailAttachment> getMailAttachments(List<Attachment> attachments) {
+  private static List<MailAttachment> getMailAttachments(List<Attachment> attachments) {
     log.debug("getMailAttachments:: parameters attachments: list of {}", attachments::size);
     return attachments.stream()
-      .map(this::getMailAttachment)
+      .map(MailServiceImpl::getMailAttachment)
       .collect(Collectors.toList());
   }
 
-  private MailAttachment getMailAttachment(Attachment data) {
+  private static MailAttachment getMailAttachment(Attachment data) {
     log.debug("getMailAttachments:: parameters data: Attachment");
     if (Objects.isNull(data) || StringUtils.isEmpty(data.getData())) {
       log.warn("getMailAttachment:: {}", INCORRECT_ATTACHMENT_DATA);
@@ -127,7 +147,7 @@ public class MailServiceImpl implements MailService {
       .setData(getAttachmentData(data));
   }
 
-  private Buffer getAttachmentData(Attachment data) {
+  private static Buffer getAttachmentData(Attachment data) {
     log.debug("getAttachmentData:: parameters data: Attachment");
     String file = data.getData();
     if (StringUtils.isEmpty(file)) {
@@ -139,20 +159,20 @@ public class MailServiceImpl implements MailService {
     return Buffer.buffer(decode);
   }
 
-  static String resolveFrom(String emailFrom, SmtpConfiguration smtpConfiguration) {
+  static String resolveFrom(String emailFrom, EmailConfiguration configuration) {
     String defaultFrom = getMessageConfig(emailFrom);
-    List<Identity> identities = smtpConfiguration.getIdentities();
+    List<Identity> identities = configuration.getIdentities();
     if (StringUtils.isBlank(emailFrom) || identities == null || identities.isEmpty()) {
       return defaultFrom;
     }
     return resolveAddress(emailFrom, identities);
   }
 
-  static List<String> resolveBcc(List<String> emailBcc, SmtpConfiguration smtpConfiguration) {
+  static List<String> resolveBcc(List<String> emailBcc, EmailConfiguration configuration) {
     if (emailBcc == null || emailBcc.isEmpty()) {
       return List.of();
     }
-    List<Identity> identities = smtpConfiguration.getIdentities();
+    List<Identity> identities = configuration.getIdentities();
     return emailBcc.stream()
       .map(StringUtils::trimToEmpty)
       .filter(StringUtils::isNotBlank)
@@ -177,10 +197,10 @@ public class MailServiceImpl implements MailService {
     return String.format("\"%s\" <%s>", identity.getName(), identity.getAddress());
   }
 
-  public static void addHeadersFromConfiguration(MailMessage message, SmtpConfiguration smtpConfiguration) {
+  public static void addHeadersFromConfiguration(MailMessage message, EmailConfiguration configuration) {
     log.debug("addHeadersFromConfiguration:: parameters message: MailMessage, " +
-        "smtpConfiguration present");
-    Map<String, String> headers = smtpConfiguration.getEmailHeaders().stream()
+        "configuration present");
+    Map<String, String> headers = configuration.getEmailHeaders().stream()
       .filter(header -> isNoneBlank(header.getName(), header.getValue()))
       .collect(toMap(EmailHeader::getName, EmailHeader::getValue));
 
