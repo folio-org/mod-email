@@ -111,7 +111,7 @@
       {
         "name": "MAIL_DELIVERY_SEND_TIMEOUT",
         "value": "30000",
-        "description": "EventBus send timeout in milliseconds for mail delivery.",
+        "description": "Time in milliseconds to wait for the result of a single email send attempt. A timeout marks the attempt as failed but does not cancel it.",
         "type": "CONFIG",
         "essential": false
       },
