@@ -5,6 +5,7 @@
 * Provides `email.settings v1.1`
 
 ### Features
+* Add DeployConfig.json (ADR-0013 Configuration Management) ([MODEMAIL-132](https://folio-org.atlassian.net/browse/MODEMAIL-132))
 * Add `identities` (sender address + optional display name) to the SMTP configuration; a matching `from` address is rendered as `"Name" <addr>` ([MODEMAIL-127](https://folio-org.atlassian.net/browse/MODEMAIL-127))
 * Add optional `bcc` field to `POST /email`, resolved against SMTP `identities` like `from` ([MODEMAIL-129](https://folio-org.atlassian.net/browse/MODEMAIL-129))
 * Change `bcc` field to an array of email addresses ([MODEMAIL-131](https://folio-org.atlassian.net/browse/MODEMAIL-131))
