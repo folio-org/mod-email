@@ -3,6 +3,7 @@
   "description": "Sender identity",
   "title": "Identity",
   "type": "object",
+  "javaType": "org.folio.rest.jaxrs.model.Identity",
   "properties": {
     "address": {
       "description": "Email address",

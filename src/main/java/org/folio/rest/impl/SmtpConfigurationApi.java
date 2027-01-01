@@ -11,6 +11,8 @@ import org.apache.logging.log4j.Logger;
 import org.folio.rest.jaxrs.model.SmtpConfiguration;
 import org.folio.rest.jaxrs.model.SmtpConfigurations;
 import org.folio.rest.persist.PgUtil;
+import org.folio.util.CollectionQueryUtil;
+import org.folio.util.SettingSummaryMapper;
 
 import io.vertx.core.AsyncResult;
 import io.vertx.core.Context;
@@ -29,8 +31,17 @@ public class SmtpConfigurationApi implements org.folio.rest.jaxrs.resource.SmtpC
         "okapiHeaders: {}", () -> offset, () -> limit, () -> query, () -> lang,
       () -> headersAsString(okapiHeaders));
 
-    PgUtil.get(SMTP_CONFIGURATION_TABLE_NAME, SmtpConfiguration.class, SmtpConfigurations.class,
-      query, offset, limit, okapiHeaders, vertxContext, GetSmtpConfigurationResponse.class)
+    // returns summaries only, without the SMTP server connection settings and credentials
+    CollectionQueryUtil.getAndMap(SMTP_CONFIGURATION_TABLE_NAME, SmtpConfiguration.class, query,
+      offset, limit, okapiHeaders, vertxContext,
+      (configurations, totalRecords) -> GetSmtpConfigurationResponse.respond200WithApplicationJson(
+        new SmtpConfigurations()
+          .withSmtpConfigurations(configurations.stream()
+            .map(SettingSummaryMapper::toSmtpConfigurationSummary)
+            .toList())
+          .withTotalRecords(totalRecords)),
+      GetSmtpConfigurationResponse::respond400WithTextPlain,
+      GetSmtpConfigurationResponse::respond500WithTextPlain)
       .onComplete(asyncResultHandler);
   }
 

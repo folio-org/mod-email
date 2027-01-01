@@ -1,15 +1,15 @@
 {
   "$schema": "http://json-schema.org/draft-04/schema#",
-  "description": "Collection of SMTP configurations",
+  "description": "Collection of SMTP configuration summaries; use the item GET for the complete configuration",
   "type": "object",
   "properties": {
     "smtpConfigurations": {
-      "description": "List of SMTP configurations",
+      "description": "List of SMTP configuration summaries",
       "id": "smtpConfigurations",
       "type": "array",
       "items": {
         "type": "object",
-        "$ref": "smtp-configuration.json"
+        "$ref": "smtp-configuration-summary.json"
       }
     },
     "totalRecords": {
